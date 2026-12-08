@@ -223,7 +223,126 @@ def plot_adaptation():
     figure.savefig(os.path.join(config.FIGURES_DIR, "adaptation_accuracy_vs_cost.png"), dpi=150)
 
 
+GENERATED_SHIRT_COUNT = 270            # 150 real + 270 generated = 420, the count of every other class
+GENERATED_SAMPLE_SEED = 1              # the generator itself is trained with seed 0
+
+
+def load_classifier(name, seed):
+    """A saved classifier from pieces 1 and 2, in eval mode, with the input transform it expects."""
+    import os
+    import torch
+    from src.data import to_resnet_input
+    from src.models import SmallCNN, resnet18_for_fashion
+    if name.startswith("resnet18"):
+        model, transform = resnet18_for_fashion(pretrained=False), to_resnet_input
+        if name == "resnet18_lora":
+            raise ValueError("load the LoRA variant through apply_lora")
+    else:
+        model, transform = FOUNDATION_MODELS[name](), None
+    model.load_state_dict(torch.load(os.path.join(config.MODELS_DIR, f"{name}_seed{seed}.pt")))
+    return model.eval(), transform
+
+
+def penultimate_features(small_cnn, images):
+    """The 128 activations before SmallCNN's last linear layer (dropout is off in eval mode)."""
+    import torch
+    with torch.no_grad():
+        small_cnn.eval()
+        return small_cnn.classifier[:-1](small_cnn.features(images)).numpy()
+
+
+def run_generator():
+    """Train the conditional WGAN-GP on the train split, draw 270 shirts, and check that they are recognisable
+    (full-FT ResNet-18, seed 0) and how far their features are from real validation shirts (SmallCNN, seed 0)."""
+    import json
+    import os
+    import torch
+    from src.generate import train_generator, sample, frechet_distance
+    from src.train import predict_logits
+    tensors, _ = load_project_tensors()
+    train_images, train_labels = tensors["train"]
+    val_images, val_labels = tensors["val"]
+    generator, history, seconds = train_generator(train_images, train_labels)
+    os.makedirs(config.MODELS_DIR, exist_ok=True)
+    torch.save(generator.state_dict(), os.path.join(config.MODELS_DIR, "generator.pt"))
+    save_table(history, "generator_training", folder=config.RESULTS_DIR)
+    generated_shirts = sample(generator, config.RARE_CLASS, GENERATED_SHIRT_COUNT, seed=GENERATED_SAMPLE_SEED)
+    torch.save({"images": generated_shirts, "labels": torch.full((GENERATED_SHIRT_COUNT,), config.RARE_CLASS),
+                "is_generated": torch.ones(GENERATED_SHIRT_COUNT, dtype=torch.bool)},
+               os.path.join(config.MODELS_DIR, "generated_shirts.pt"))
+
+    judge, judge_transform = load_classifier("resnet18_full_finetune", seed=0)
+    judged = predict_logits(judge, generated_shirts, judge_transform).argmax(1).numpy()
+    adaptation = json.load(open(os.path.join(config.RESULTS_DIR, "adaptation.json")))
+    judge_val_recall = next(r["rare_recall"] for r in adaptation
+                            if r["model"] == "resnet18_full_finetune" and r["seed"] == 0)
+    rows = [{"check": "recognised_as_shirt", "value": round(float((judged == config.RARE_CLASS).mean()), 4),
+             "reference": judge_val_recall,
+             "note": f"{int((judged == config.RARE_CLASS).sum())} of {GENERATED_SHIRT_COUNT} generated shirts labelled "
+                     f"Shirt by full-FT ResNet-18 seed 0; reference is its recall on the 200 real val shirts"}]
+    for class_index, class_name in enumerate(config.CLASS_NAMES):
+        if class_index != config.RARE_CLASS and (judged == class_index).any():
+            rows.append({"check": f"generated_shirt_labelled_{class_name}",
+                         "value": round(float((judged == class_index).mean()), 4), "reference": None,
+                         "note": f"{int((judged == class_index).sum())} of {GENERATED_SHIRT_COUNT}"})
+    from src.generate import ConditionalGenerator
+    torch.manual_seed(0)
+    untrained_shirts = sample(ConditionalGenerator(), config.RARE_CLASS, GENERATED_SHIRT_COUNT, seed=GENERATED_SAMPLE_SEED)
+    untrained_hits = (predict_logits(judge, untrained_shirts, judge_transform).argmax(1) == config.RARE_CLASS).numpy()
+    rows.append({"check": "untrained_generator_labelled_shirt", "value": round(float(untrained_hits.mean()), 4),
+                 "reference": None, "note": "floor for the check above: an untrained generator's blobs, same judge; "
+                 "a high value means the judge calls shapeless tops Shirt"})
+    per_class_hits = []
+    for class_index in range(config.NUM_CLASSES):
+        class_samples = sample(generator, class_index, 100, seed=100 + class_index)
+        per_class_hits.append(float((predict_logits(judge, class_samples, judge_transform).argmax(1) == class_index)
+                                    .float().mean()))
+    rows.append({"check": "recognised_mean_over_10_classes", "value": round(float(np.mean(per_class_hits)), 4),
+                 "reference": None, "note": "100 samples per class; per class " +
+                 ", ".join(f"{name} {hit:.2f}" for name, hit in zip(config.CLASS_NAMES, per_class_hits))})
+
+    feature_model, _ = load_classifier("small_cnn", seed=0)
+    val_shirts = val_images[val_labels == config.RARE_CLASS]
+    train_shirts = train_images[train_labels == config.RARE_CLASS]
+    val_features = penultimate_features(feature_model, val_shirts)
+    rows.append({"check": "frechet_generated_vs_val_shirts",
+                 "value": round(frechet_distance(penultimate_features(feature_model, generated_shirts), val_features), 3),
+                 "reference": round(frechet_distance(penultimate_features(feature_model, train_shirts), val_features), 3),
+                 "note": "SmallCNN seed 0 penultimate features (128); reference is 150 real train shirts vs 200 val shirts"})
+    rows.append({"check": "generator_training_seconds", "value": round(seconds, 1), "reference": None,
+                 "note": f"{len(history) and history[-1]['step']} generator steps, 5 critic steps each, 8 threads"})
+    save_table(rows, "generator_checks", folder=config.RESULTS_DIR)
+    for row in rows:
+        print(f"{row['check']}: {row['value']} (reference {row['reference']}) {row['note']}", flush=True)
+    plot_generated_samples(generator)
+    return rows
+
+
+def plot_generated_samples(generator):
+    """6 generated images per class, one column per class; the Shirt column is named as the rare class."""
+    import os
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from src.generate import sample
+    figure, axes = plt.subplots(6, config.NUM_CLASSES, figsize=(12, 7.6))
+    for class_index, class_name in enumerate(config.CLASS_NAMES):
+        images = sample(generator, class_index, 6, seed=200 + class_index)
+        for row in range(6):
+            axis = axes[row, class_index]
+            axis.imshow(images[row, 0].numpy(), cmap="gray", vmin=0, vmax=1)
+            axis.set_xticks([])
+            axis.set_yticks([])
+        title = f"{class_name}\n(rare, generated)" if class_index == config.RARE_CLASS else class_name
+        axes[0, class_index].set_title(title, fontsize=9, fontweight="bold" if class_index == config.RARE_CLASS else None)
+    figure.suptitle("Conditional WGAN-GP samples, trained on the train split only (seed 0)")
+    figure.tight_layout()
+    os.makedirs(config.FIGURES_DIR, exist_ok=True)
+    figure.savefig(os.path.join(config.FIGURES_DIR, "generated_samples.png"), dpi=150)
+
+
 PIECES = {"data": run_data,
+          "generator": run_generator,
           "adapt_head_only": lambda: run_adaptation_variant("resnet18_head_only"),
           "adapt_lora": lambda: run_adaptation_variant("resnet18_lora"),
           "adapt_full_finetune": lambda: run_adaptation_variant("resnet18_full_finetune"),

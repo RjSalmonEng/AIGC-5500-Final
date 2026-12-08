@@ -1,0 +1,56 @@
+[
+  {
+    "check": "recognised_as_shirt",
+    "value": 0.663,
+    "reference": 0.57,
+    "note": "179 of 270 generated shirts labelled Shirt by full-FT ResNet-18 seed 0; reference is its recall on the 200 real val shirts"
+  },
+  {
+    "check": "generated_shirt_labelled_T-shirt/top",
+    "value": 0.0037,
+    "reference": null,
+    "note": "1 of 270"
+  },
+  {
+    "check": "generated_shirt_labelled_Pullover",
+    "value": 0.0074,
+    "reference": null,
+    "note": "2 of 270"
+  },
+  {
+    "check": "generated_shirt_labelled_Dress",
+    "value": 0.0111,
+    "reference": null,
+    "note": "3 of 270"
+  },
+  {
+    "check": "generated_shirt_labelled_Coat",
+    "value": 0.3148,
+    "reference": null,
+    "note": "85 of 270"
+  },
+  {
+    "check": "untrained_generator_labelled_shirt",
+    "value": 0.9926,
+    "reference": null,
+    "note": "floor for the check above: an untrained generator's blobs, same judge; a high value means the judge calls shapeless tops Shirt"
+  },
+  {
+    "check": "recognised_mean_over_10_classes",
+    "value": 0.57,
+    "reference": null,
+    "note": "100 samples per class; per class T-shirt/top 0.27, Trouser 0.94, Pullover 0.10, Dress 0.77, Coat 0.91, Sandal 0.81, Shirt 0.65, Sneaker 0.12, Bag 0.36, Ankle boot 0.77"
+  },
+  {
+    "check": "frechet_generated_vs_val_shirts",
+    "value": 213.883,
+    "reference": 30.396,
+    "note": "SmallCNN seed 0 penultimate features (128); reference is 150 real train shirts vs 200 val shirts"
+  },
+  {
+    "check": "generator_training_seconds",
+    "value": 3270.4,
+    "reference": null,
+    "note": "4000 generator steps, 5 critic steps each, 8 threads"
+  }
+]

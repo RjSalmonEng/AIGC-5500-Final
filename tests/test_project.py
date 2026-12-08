@@ -110,3 +110,32 @@ def test_apply_lora_trains_only_lora_paths_and_head():
     trainable_names = [n for n, p in model.named_parameters() if p.requires_grad]
     assert all(".down." in n or ".up." in n or n.startswith("fc.") for n in trainable_names)
     assert sum(isinstance(m, LoRAConv2d) for m in model.modules()) == 8
+
+
+# ---- Piece 3: the generator ----
+
+class _LinearCritic(torch.nn.Module):
+    """score = w . x with ||w|| fixed, so the gradient norm is ||w|| everywhere."""
+
+    def __init__(self, norm):
+        super().__init__()
+        weight = torch.randn(28 * 28)
+        self.weight = torch.nn.Parameter(weight / weight.norm() * norm)
+
+    def forward(self, images, labels):
+        return images.flatten(1) @ self.weight
+
+
+@pytest.mark.parametrize("norm, expected", [(1.0, 0.0), (3.0, 4.0)])
+def test_gradient_penalty_with_linear_critic(norm, expected):
+    from src.generate import gradient_penalty
+    torch.manual_seed(0)
+    real, fake = torch.rand(8, 1, 28, 28), torch.rand(8, 1, 28, 28)
+    penalty = gradient_penalty(_LinearCritic(norm), real, fake, torch.zeros(8, dtype=torch.long))
+    assert penalty.item() == pytest.approx(expected, abs=1e-4)
+
+
+def test_generator_output_shape_and_range():
+    from src.generate import ConditionalGenerator, sample
+    images = sample(ConditionalGenerator(), class_index=6, count=4, seed=0)
+    assert images.shape == (4, 1, 28, 28) and images.min() >= 0 and images.max() <= 1

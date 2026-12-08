@@ -1,0 +1,65 @@
+[
+  {
+    "step": 1,
+    "wasserstein_estimate": 0.10105825960636139,
+    "gradient_penalty": 0.8446566462516785,
+    "generator_loss": 0.11835575103759766,
+    "seconds": 1.1444972829776816
+  },
+  {
+    "step": 500,
+    "wasserstein_estimate": 2.2344045639038086,
+    "gradient_penalty": 0.012674381956458092,
+    "generator_loss": 2.2742183208465576,
+    "seconds": 414.1051229359873
+  },
+  {
+    "step": 1000,
+    "wasserstein_estimate": 1.7707051038742065,
+    "gradient_penalty": 0.010971111245453358,
+    "generator_loss": 1.7393138408660889,
+    "seconds": 791.8158348510042
+  },
+  {
+    "step": 1500,
+    "wasserstein_estimate": 2.2079572677612305,
+    "gradient_penalty": 0.01649411767721176,
+    "generator_loss": 1.3195281028747559,
+    "seconds": 1194.8764727859816
+  },
+  {
+    "step": 2000,
+    "wasserstein_estimate": 2.087327718734741,
+    "gradient_penalty": 0.019004391506314278,
+    "generator_loss": 0.12042880058288574,
+    "seconds": 1615.5179799159814
+  },
+  {
+    "step": 2500,
+    "wasserstein_estimate": 1.7764768600463867,
+    "gradient_penalty": 0.01071245688945055,
+    "generator_loss": 3.201986074447632,
+    "seconds": 2019.6560364659817
+  },
+  {
+    "step": 3000,
+    "wasserstein_estimate": 1.6713647842407227,
+    "gradient_penalty": 0.012708247639238834,
+    "generator_loss": 4.543398857116699,
+    "seconds": 2423.9620684249967
+  },
+  {
+    "step": 3500,
+    "wasserstein_estimate": 1.346494197845459,
+    "gradient_penalty": 0.009164913557469845,
+    "generator_loss": 6.571222305297852,
+    "seconds": 2841.69188195499
+  },
+  {
+    "step": 4000,
+    "wasserstein_estimate": 1.457150936126709,
+    "gradient_penalty": 0.008930927142500877,
+    "generator_loss": 7.8813958168029785,
+    "seconds": 3270.4231835849932
+  }
+]
