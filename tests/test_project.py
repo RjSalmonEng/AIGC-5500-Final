@@ -71,3 +71,42 @@ def test_metrics_on_a_hand_made_case():
     assert metrics["rare_recall"] == 0.5
     assert metrics["rare_precision"] == 0.5
     assert metrics["low_contrast_accuracy"] == 1.0
+
+
+# ---- Piece 2: LoRA and layer-wise learning rates ----
+
+def test_lora_conv_equals_wrapped_conv_at_init():
+    from src.models import LoRAConv2d
+    torch.manual_seed(0)
+    base = torch.nn.Conv2d(16, 32, 3, padding=1)
+    wrapped = LoRAConv2d(base, rank=4, alpha=8)
+    x = torch.randn(2, 16, 8, 8)
+    assert (wrapped(x) - base(x)).abs().max().item() == 0.0
+
+
+def test_lora_merge_matches_unmerged_forward():
+    from src.models import LoRAConv2d
+    torch.manual_seed(0)
+    wrapped = LoRAConv2d(torch.nn.Conv2d(16, 32, 3, stride=2, padding=1), rank=4, alpha=8)
+    torch.nn.init.normal_(wrapped.up.weight)
+    x = torch.randn(2, 16, 8, 8)
+    with torch.no_grad():
+        assert (wrapped.merge()(x) - wrapped(x)).abs().max().item() < 1e-5
+
+
+def test_layerwise_groups_cover_every_trainable_parameter_once_and_halve():
+    from src.models import resnet18_for_fashion, layerwise_param_groups
+    model = resnet18_for_fashion(pretrained=False)
+    groups = layerwise_param_groups(model, head_lr=1e-3)
+    grouped = [id(p) for g in groups for p in g["params"]]
+    assert len(grouped) == len(set(grouped)) == sum(1 for p in model.parameters() if p.requires_grad)
+    rates = [g["lr"] for g in groups]
+    assert rates == pytest.approx([1e-3, 5e-4, 2.5e-4, 1.25e-4, 6.25e-5])
+
+
+def test_apply_lora_trains_only_lora_paths_and_head():
+    from src.models import resnet18_for_fashion, apply_lora, LoRAConv2d
+    model = apply_lora(resnet18_for_fashion(pretrained=False), rank=8)
+    trainable_names = [n for n, p in model.named_parameters() if p.requires_grad]
+    assert all(".down." in n or ".up." in n or n.startswith("fc.") for n in trainable_names)
+    assert sum(isinstance(m, LoRAConv2d) for m in model.modules()) == 8
