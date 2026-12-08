@@ -43,5 +43,50 @@
     "train_seconds": 3.7,
     "parameters": 7850,
     "final_train_loss": 0.8957
+  },
+  {
+    "model": "small_cnn",
+    "seed": 0,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0005,
+    "accuracy": 0.87,
+    "macro_f1": 0.853,
+    "rare_recall": 0.215,
+    "rare_precision": 0.7818,
+    "low_contrast_accuracy": 0.8689,
+    "other_accuracy": 0.8703,
+    "train_seconds": 70.0,
+    "parameters": 468202,
+    "final_train_loss": 0.2514
+  },
+  {
+    "model": "small_cnn",
+    "seed": 1,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0005,
+    "accuracy": 0.8785,
+    "macro_f1": 0.8668,
+    "rare_recall": 0.31,
+    "rare_precision": 0.8378,
+    "low_contrast_accuracy": 0.8786,
+    "other_accuracy": 0.8785,
+    "train_seconds": 71.8,
+    "parameters": 468202,
+    "final_train_loss": 0.2403
+  },
+  {
+    "model": "small_cnn",
+    "seed": 2,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0005,
+    "accuracy": 0.875,
+    "macro_f1": 0.8615,
+    "rare_recall": 0.275,
+    "rare_precision": 0.8333,
+    "low_contrast_accuracy": 0.8689,
+    "other_accuracy": 0.8766,
+    "train_seconds": 72.6,
+    "parameters": 468202,
+    "final_train_loss": 0.2341
   }
 ]
