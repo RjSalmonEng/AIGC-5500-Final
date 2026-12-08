@@ -1,0 +1,31 @@
+# Environments
+.venv/
+venv/
+env/
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Data, checkpoints and scratch: too large for the repository or rebuilt by the code. README.md says how to get the data.
+data/
+models/
+checkpoints/
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+*.npz
+*.parquet
+_tmp_*
+timing_raw/
+logs/
+
+# Operating system and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
