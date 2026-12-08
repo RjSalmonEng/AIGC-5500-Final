@@ -42,6 +42,21 @@ What I knew when I wrote this: on validation the from-scratch SmallCNN scored 0.
 
 **Against piece 1:** the best ResNet-18 costs about 3.5 times SmallCNN's training time (250 s against 70 s) and has 24 times its parameters, for at most a few points. If full fine-tuning beats SmallCNN by less than the seed spread (about 1 point), I will say the pretrained network did not pay for itself here.
 
+## Prediction (written before training the generator)
+
+What I knew when I wrote this: SmallCNN (the model the downstream comparison retrains) has validation shirt recall 0.215, 0.31 and 0.275 with nothing added, while every other class sits much higher. Full fine-tuning of ResNet-18 reaches shirt recall 0.57 to 0.605, so better features alone move it a lot. I had written the conditional WGAN-GP and its gradient-penalty checks but had not trained it or sampled from it.
+
+**Will the shirts be recognisable?** I expect the full-fine-tuned ResNet-18 (seed 0) to label 40% to 70% of the 270 generated shirts as Shirt, against its 0.57 recall on real validation shirts. The generator learns Shirt from only 150 examples, but it shares its layers with T-shirt, Pullover and Coat, so I expect shirt-shaped tops that often lack the collar and button line that separate a shirt from a pullover, and some will be labelled as those classes. Below 30% I switch to the conditional VAE, as the brief's risk 2 says.
+
+**Memorization:** with 150 training shirts and 4,000 generator steps I expect few or no generated shirts closer to a training image than the 1st percentile of the validation-to-train distances, at most 3 of 270 (about 1%). I expect generated shirts to be less diverse than the real ones (mean pairwise distance 10% to 25% lower), because WGAN-GP at this size tends to smooth out rare details.
+
+**Downstream shirt recall (SmallCNN, three seeds):**
+- `none`: as in piece 1, about 0.21 to 0.31.
+- `repeat` (the 150 real shirts sampled up to 420): 0.35 to 0.50. Seeing shirts as often as the other classes shifts the decision boundary towards Shirt, at the cost of 2 to 6 points of recall on T-shirt, Pullover and Coat.
+- `generated` (270 generated shirts added): 0.30 to 0.50, about the same as `repeat`. The gain comes mostly from the class balance, which both conditions fix, not from new information. If generated shirts look like pullovers, they could even teach the classifier the wrong boundary and do worse than `repeat`.
+
+So I expect generated shirts **not** to beat repeating the real ones by more than the seed spread (about 5 points of shirt recall at 200 validation shirts), and validation accuracy to move by less than 1 point in either condition.
+
 ## Results summary
 
 <A short table of the candidates against the budget from BRIEF.md. The full tables are in results/.>
