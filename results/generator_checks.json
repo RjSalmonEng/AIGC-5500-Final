@@ -52,5 +52,35 @@
     "value": 3270.4,
     "reference": null,
     "note": "4000 generator steps, 5 critic steps each, 8 threads"
+  },
+  {
+    "check": "memorization_flagged",
+    "value": 0,
+    "reference": 2.3977,
+    "note": "generated shirts closer to a train image than the 1st percentile of val-shirt-to-train distances (reference); 270 generated"
+  },
+  {
+    "check": "nearest_train_distance_generated_median",
+    "value": 5.1234,
+    "reference": 4.0841,
+    "note": "median pixel L2 to the nearest of 3,930 train images; reference is the 200 val shirts"
+  },
+  {
+    "check": "nearest_train_distance_generated_min",
+    "value": 3.2046,
+    "reference": 2.1004,
+    "note": "minimum; reference is the 200 val shirts"
+  },
+  {
+    "check": "nearest_train_image_is_shirt",
+    "value": 0.2407,
+    "reference": null,
+    "note": "share of generated shirts whose nearest train image is a Shirt; others: T-shirt/top 30, Pullover 107, Dress 16, Coat 48, Bag 4"
+  },
+  {
+    "check": "diversity_mean_pairwise_distance",
+    "value": 9.1804,
+    "reference": 9.5286,
+    "note": "pixel L2 among the 270 generated shirts; reference is among the 150 real train shirts"
   }
 ]

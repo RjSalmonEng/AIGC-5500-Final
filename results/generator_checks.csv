@@ -8,3 +8,8 @@ untrained_generator_labelled_shirt,"floor for the check above: an untrained gene
 recognised_mean_over_10_classes,"100 samples per class; per class T-shirt/top 0.27, Trouser 0.94, Pullover 0.10, Dress 0.77, Coat 0.91, Sandal 0.81, Shirt 0.65, Sneaker 0.12, Bag 0.36, Ankle boot 0.77",,0.57
 frechet_generated_vs_val_shirts,SmallCNN seed 0 penultimate features (128); reference is 150 real train shirts vs 200 val shirts,30.396,213.883
 generator_training_seconds,"4000 generator steps, 5 critic steps each, 8 threads",,3270.4
+memorization_flagged,generated shirts closer to a train image than the 1st percentile of val-shirt-to-train distances (reference); 270 generated,2.3977,0
+nearest_train_distance_generated_median,"median pixel L2 to the nearest of 3,930 train images; reference is the 200 val shirts",4.0841,5.1234
+nearest_train_distance_generated_min,minimum; reference is the 200 val shirts,2.1004,3.2046
+nearest_train_image_is_shirt,"share of generated shirts whose nearest train image is a Shirt; others: T-shirt/top 30, Pullover 107, Dress 16, Coat 48, Bag 4",,0.2407
+diversity_mean_pairwise_distance,pixel L2 among the 270 generated shirts; reference is among the 150 real train shirts,9.5286,9.1804

@@ -341,8 +341,71 @@ def plot_generated_samples(generator):
     figure.savefig(os.path.join(config.FIGURES_DIR, "generated_samples.png"), dpi=150)
 
 
+def load_generated_shirts():
+    import os
+    import torch
+    return torch.load(os.path.join(config.MODELS_DIR, "generated_shirts.pt"))
+
+
+def run_generator_memorization():
+    """Nearest-train pixel distance of every generated shirt against the same for the 200 val shirts, and
+    mean pairwise distance among generated shirts against the 150 real train shirts."""
+    import os
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from src.generate import nearest_distances, mean_pairwise_distance
+    tensors, _ = load_project_tensors()
+    train_images, train_labels = tensors["train"]
+    val_images, val_labels = tensors["val"]
+    generated_shirts = load_generated_shirts()["images"]
+    generated_distances, generated_nearest = nearest_distances(generated_shirts, train_images)
+    val_distances, _ = nearest_distances(val_images[val_labels == config.RARE_CLASS], train_images)
+    first_percentile = float(np.percentile(val_distances, 1))
+    flagged = generated_distances < first_percentile
+    train_shirts = train_images[train_labels == config.RARE_CLASS]
+    nearest_labels = train_labels[generated_nearest].numpy()
+    rows = [
+        {"check": "memorization_flagged", "value": int(flagged.sum()), "reference": round(first_percentile, 4),
+         "note": f"generated shirts closer to a train image than the 1st percentile of val-shirt-to-train "
+                 f"distances (reference); {GENERATED_SHIRT_COUNT} generated"},
+        {"check": "nearest_train_distance_generated_median", "value": round(float(np.median(generated_distances)), 4),
+         "reference": round(float(np.median(val_distances)), 4),
+         "note": "median pixel L2 to the nearest of 3,930 train images; reference is the 200 val shirts"},
+        {"check": "nearest_train_distance_generated_min", "value": round(float(generated_distances.min()), 4),
+         "reference": round(float(val_distances.min()), 4), "note": "minimum; reference is the 200 val shirts"},
+        {"check": "nearest_train_image_is_shirt", "value": round(float((nearest_labels == config.RARE_CLASS).mean()), 4),
+         "reference": None, "note": "share of generated shirts whose nearest train image is a Shirt; others: " +
+         ", ".join(f"{config.CLASS_NAMES[c]} {int((nearest_labels == c).sum())}" for c in range(config.NUM_CLASSES)
+                   if c != config.RARE_CLASS and (nearest_labels == c).any())},
+        {"check": "diversity_mean_pairwise_distance", "value": round(mean_pairwise_distance(generated_shirts), 4),
+         "reference": round(mean_pairwise_distance(train_shirts), 4),
+         "note": "pixel L2 among the 270 generated shirts; reference is among the 150 real train shirts"},
+    ]
+    merge_rows("generator_checks", rows, key="check")
+    for row in rows:
+        print(f"{row['check']}: {row['value']} (reference {row['reference']}) {row['note']}", flush=True)
+    closest = np.argsort(generated_distances)[:8]
+    figure, axes = plt.subplots(2, 8, figsize=(12, 3.6))
+    for column, index in enumerate(closest):
+        axes[0, column].imshow(generated_shirts[index, 0].numpy(), cmap="gray", vmin=0, vmax=1)
+        axes[0, column].set_title(f"d = {generated_distances[index]:.2f}", fontsize=9)
+        axes[1, column].imshow(train_images[generated_nearest[index], 0].numpy(), cmap="gray", vmin=0, vmax=1)
+        axes[1, column].set_title(config.CLASS_NAMES[nearest_labels[index]], fontsize=9)
+        for axis in axes[:, column]:
+            axis.set_xticks([])
+            axis.set_yticks([])
+    axes[0, 0].set_ylabel("generated")
+    axes[1, 0].set_ylabel("nearest train")
+    figure.suptitle(f"The 8 generated shirts closest to a train image (val 1st percentile = {first_percentile:.2f})")
+    figure.tight_layout()
+    figure.savefig(os.path.join(config.FIGURES_DIR, "generated_nearest_train.png"), dpi=150)
+    return rows
+
+
 PIECES = {"data": run_data,
           "generator": run_generator,
+          "generator_memorization": run_generator_memorization,
           "adapt_head_only": lambda: run_adaptation_variant("resnet18_head_only"),
           "adapt_lora": lambda: run_adaptation_variant("resnet18_lora"),
           "adapt_full_finetune": lambda: run_adaptation_variant("resnet18_full_finetune"),
