@@ -1,0 +1,7 @@
+accuracy,epochs,learning_rate,low_contrast_accuracy,macro_f1,model,other_accuracy,rare_precision,rare_recall,seconds_per_epoch,seed,total_parameters,train_seconds,trainable_parameters,weight_decay
+0.837,8,0.03,0.8325,0.8293,resnet18_head_only,0.8382,0.7527,0.35,10.0,0,11181642,80.3,5130,0.0005
+0.8405,8,0.03,0.8374,0.8333,resnet18_head_only,0.8413,0.6887,0.365,9.9,1,11181642,79.6,5130,0.0005
+0.839,8,0.03,0.8277,0.8309,resnet18_head_only,0.8419,0.7158,0.34,8.9,2,11181642,71.3,5130,0.0005
+0.881,8,0.003,0.8786,0.8766,resnet18_lora,0.8816,0.748,0.46,13.0,0,11399754,103.9,223242,0.0005
+0.8825,8,0.003,0.8665,0.879,resnet18_lora,0.8866,0.7953,0.505,13.0,1,11399754,103.8,223242,0.0005
+0.8795,8,0.003,0.8641,0.8743,resnet18_lora,0.8835,0.75,0.435,12.9,2,11399754,102.9,223242,0.0005

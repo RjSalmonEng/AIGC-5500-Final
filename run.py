@@ -125,7 +125,110 @@ def plot_foundations():
     figure.savefig(os.path.join(config.FIGURES_DIR, "foundations_per_seed.png"), dpi=150)
 
 
+ADAPT_VARIANTS = ("resnet18_head_only", "resnet18_lora", "resnet18_full_finetune", "resnet18_random_init")
+
+
+def build_adaptation_variant(variant, learning_rate):
+    """Returns (model, param_groups or None, train_mode_fn or None) for one piece-2 variant."""
+    from src.models import resnet18_for_fashion, apply_lora, layerwise_param_groups
+    if variant == "resnet18_head_only":
+        model = resnet18_for_fashion(pretrained=True)
+        for parameter in model.parameters():
+            parameter.requires_grad = False
+        for parameter in model.fc.parameters():
+            parameter.requires_grad = True
+
+        def keep_backbone_in_eval(network):
+            for name, module in network.named_children():
+                if name != "fc":
+                    module.eval()
+        return model, None, keep_backbone_in_eval
+    if variant == "resnet18_lora":
+        return apply_lora(resnet18_for_fashion(pretrained=True), rank=8, alpha=16), None, None
+    if variant == "resnet18_full_finetune":
+        model = resnet18_for_fashion(pretrained=True)
+        return model, layerwise_param_groups(model, head_lr=learning_rate), None
+    if variant == "resnet18_random_init":
+        return resnet18_for_fashion(pretrained=False), None, None
+    raise ValueError(variant)
+
+
+def run_adaptation_variant(variant, learning_rates=None, weight_decays=None, epochs=None):
+    """Same protocol as piece 1: tune on seed 0 (validation macro-F1), then seeds 0, 1, 2 at the winner."""
+    import os
+    import torch
+    from src.data import to_resnet_input
+    from src.models import count_parameters
+    from src.train import train_classifier, evaluate_classifier, summary_row
+    tensors, threshold = load_project_tensors()
+    train_images, train_labels = tensors["train"]
+    val_images, val_labels = tensors["val"]
+    learning_rates = learning_rates or config.LEARNING_RATE_GRIDS[variant]
+    weight_decays = weight_decays or config.WEIGHT_DECAY_GRID
+    epochs = epochs or config.ADAPT_EPOCHS
+
+    def train_one(learning_rate, weight_decay, seed):
+        torch.manual_seed(seed)      # the new head and LoRA paths are initialised from the run's seed
+        model, param_groups, train_mode_fn = build_adaptation_variant(variant, learning_rate)
+        model, history, seconds = train_classifier(model, train_images, train_labels, learning_rate, weight_decay,
+                                                   epochs, seed, input_transform=to_resnet_input,
+                                                   param_groups=param_groups, train_mode_fn=train_mode_fn)
+        metrics = evaluate_classifier(model, val_images, val_labels.numpy(), threshold, input_transform=to_resnet_input)
+        return model, history, seconds, metrics
+
+    tuning_rows = []
+    for learning_rate in learning_rates:
+        for weight_decay in weight_decays:
+            _, _, seconds, metrics = train_one(learning_rate, weight_decay, seed=0)
+            tuning_rows.append({"model": variant, "learning_rate": learning_rate, "weight_decay": weight_decay,
+                                "seed": 0, "epochs": epochs, **summary_row(metrics), "train_seconds": round(seconds, 1)})
+            print(f"tune {variant} lr {learning_rate} wd {weight_decay}: macro-F1 {metrics['macro_f1']:.4f} "
+                  f"acc {metrics['accuracy']:.4f} shirt recall {metrics['rare_recall']:.4f} ({seconds:.0f} s)", flush=True)
+    merge_rows("adaptation_tuning", tuning_rows)
+    best = max(tuning_rows, key=lambda row: row["macro_f1"])
+    print(f"chosen for {variant}: lr {best['learning_rate']} wd {best['weight_decay']}", flush=True)
+    seed_rows = []
+    for seed in config.SEEDS:
+        model, history, seconds, metrics = train_one(best["learning_rate"], best["weight_decay"], seed)
+        torch.save(model.state_dict(), os.path.join(config.MODELS_DIR, f"{variant}_seed{seed}.pt"))
+        seed_rows.append({"model": variant, "seed": seed, "learning_rate": best["learning_rate"],
+                          "weight_decay": best["weight_decay"], "epochs": epochs, **summary_row(metrics),
+                          "trainable_parameters": count_parameters(model, trainable_only=True),
+                          "total_parameters": count_parameters(model), "train_seconds": round(seconds, 1),
+                          "seconds_per_epoch": round(seconds / epochs, 1)})
+        print(f"seed {seed} {variant}: acc {metrics['accuracy']:.4f} macro-F1 {metrics['macro_f1']:.4f} "
+              f"shirt recall {metrics['rare_recall']:.4f} low-contrast {metrics['low_contrast_accuracy']:.4f} "
+              f"trainable {seed_rows[-1]['trainable_parameters']} ({seconds:.0f} s)", flush=True)
+    merge_rows("adaptation", seed_rows)
+    return seed_rows
+
+
+def plot_adaptation():
+    import json
+    import os
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    rows = json.load(open(os.path.join(config.RESULTS_DIR, "adaptation.json")))
+    figure, axis = plt.subplots(figsize=(7, 4.5))
+    for variant, marker in zip(ADAPT_VARIANTS, ["o", "s", "^", "x"]):
+        chosen = [r for r in rows if r["model"] == variant]
+        if chosen:
+            axis.scatter([r["train_seconds"] for r in chosen], [r["accuracy"] for r in chosen], marker=marker,
+                         color="black", label=variant.replace("resnet18_", ""))
+    axis.set_xlabel("training seconds (8 epochs, CPU, 8 threads)")
+    axis.set_ylabel("validation accuracy")
+    axis.legend()
+    figure.tight_layout()
+    figure.savefig(os.path.join(config.FIGURES_DIR, "adaptation_accuracy_vs_cost.png"), dpi=150)
+
+
 PIECES = {"data": run_data,
+          "adapt_head_only": lambda: run_adaptation_variant("resnet18_head_only"),
+          "adapt_lora": lambda: run_adaptation_variant("resnet18_lora"),
+          "adapt_full_finetune": lambda: run_adaptation_variant("resnet18_full_finetune"),
+          "adapt_random_init": lambda: (run_adaptation_variant("resnet18_random_init"), plot_adaptation()),
+          "plot_adaptation": plot_adaptation,
           "baseline": lambda: run_foundation_model("softmax_regression"),
           "cnn": lambda: run_foundation_model("small_cnn"),
           "ablation": lambda: (run_foundation_model("small_cnn_no_bn"), plot_foundations()),
