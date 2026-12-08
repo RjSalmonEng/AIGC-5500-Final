@@ -1,0 +1,4 @@
+accuracy,final_train_loss,learning_rate,low_contrast_accuracy,macro_f1,model,other_accuracy,parameters,rare_precision,rare_recall,seed,train_seconds,weight_decay
+0.7435,0.887,0.1,0.6748,0.7308,softmax_regression,0.7613,7850,0.5128,0.2,0,3.7,0.0
+0.7575,0.9207,0.1,0.6796,0.748,softmax_regression,0.7777,7850,0.5104,0.245,1,3.7,0.0
+0.7465,0.8957,0.1,0.6845,0.7313,softmax_regression,0.7626,7850,0.4762,0.15,2,3.7,0.0

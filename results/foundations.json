@@ -1,0 +1,47 @@
+[
+  {
+    "model": "softmax_regression",
+    "seed": 0,
+    "learning_rate": 0.1,
+    "weight_decay": 0.0,
+    "accuracy": 0.7435,
+    "macro_f1": 0.7308,
+    "rare_recall": 0.2,
+    "rare_precision": 0.5128,
+    "low_contrast_accuracy": 0.6748,
+    "other_accuracy": 0.7613,
+    "train_seconds": 3.7,
+    "parameters": 7850,
+    "final_train_loss": 0.887
+  },
+  {
+    "model": "softmax_regression",
+    "seed": 1,
+    "learning_rate": 0.1,
+    "weight_decay": 0.0,
+    "accuracy": 0.7575,
+    "macro_f1": 0.748,
+    "rare_recall": 0.245,
+    "rare_precision": 0.5104,
+    "low_contrast_accuracy": 0.6796,
+    "other_accuracy": 0.7777,
+    "train_seconds": 3.7,
+    "parameters": 7850,
+    "final_train_loss": 0.9207
+  },
+  {
+    "model": "softmax_regression",
+    "seed": 2,
+    "learning_rate": 0.1,
+    "weight_decay": 0.0,
+    "accuracy": 0.7465,
+    "macro_f1": 0.7313,
+    "rare_recall": 0.15,
+    "rare_precision": 0.4762,
+    "low_contrast_accuracy": 0.6845,
+    "other_accuracy": 0.7626,
+    "train_seconds": 3.7,
+    "parameters": 7850,
+    "final_train_loss": 0.8957
+  }
+]
