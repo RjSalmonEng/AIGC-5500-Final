@@ -1,0 +1,4 @@
+{
+  "rule": "pixel std below the 20th percentile of the train split",
+  "low_contrast_threshold": 0.24809161722660064
+}

@@ -10,6 +10,7 @@ the results table at the end.
 - Split sizes (train / holdout / val / test): 3,930 / 1,500 / 2,000 / 2,000. Per class: 420 / 150 / 200 / 200, except Shirt in train.
 - Rare group: class 6, Shirt, capped at 150 of 3,930 training images (3.8%). It keeps its natural share in holdout, val and test (150, 200 and 200). It is the class most often confused with T-shirt/top, Pullover and Coat.
 - Second group: low-contrast images. For each image I take the standard deviation of its pixels (scaled to [0, 1]). An image is low-contrast if that value is below the 20th percentile of the training split. The threshold is computed once on train by this rule; the number and the count of low-contrast validation images are added below when the split is drawn, and the rule itself does not change.
+  - Computed by the rule above on December 7, when the splits were drawn: threshold 0.248092; 412 of the 2,000 validation images (20.6%) are low-contrast, 52 of them shirts (26.0% of the 200 validation shirts).
 - Which split decides what. Train: model weights only, including the generator and the distillation student. Holdout: everything fitted on top of a trained model (temperature, decision-layer policy, confidence-rule thresholds, the mitigation's class bias, quantization calibration). Val: every choice between models, settings and candidates. Test: used once, at the end, on the shortlisted candidates only, after the recommendation is written down.
 
 ## Who the model serves
