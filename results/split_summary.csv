@@ -1,0 +1,5 @@
+count_0_T-shirt/top,count_1_Trouser,count_2_Pullover,count_3_Dress,count_4_Coat,count_5_Sandal,count_6_Shirt,count_7_Sneaker,count_8_Bag,count_9_Ankle boot,low_contrast,low_contrast_share,low_contrast_share_among_shirts,shirts,split,total
+420,420,420,420,420,420,150,420,420,420,786,0.2,0.3067,150,train,3930
+150,150,150,150,150,150,150,150,150,150,295,0.1967,0.2667,150,holdout,1500
+200,200,200,200,200,200,200,200,200,200,412,0.206,0.26,200,val,2000
+200,200,200,200,200,200,200,200,200,200,386,0.193,0.33,200,test,2000
