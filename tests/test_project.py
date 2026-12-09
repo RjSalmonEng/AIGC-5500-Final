@@ -163,3 +163,39 @@ def test_none_condition_is_the_train_split_unchanged():
     images = torch.rand(3, 1, 28, 28)
     new_images, new_labels, is_generated = run.downstream_train_set("none", images, labels, seed=0)
     assert torch.equal(new_images, images) and torch.equal(new_labels, labels) and not is_generated.any()
+
+
+# ---- Piece 4: the reward, written before the policy ----
+
+@pytest.mark.parametrize("action, cheap, expensive, label, expected", [
+    ("cheap", 2, 0, 2, 1.0), ("cheap", 0, 2, 2, -1.0),             # cheap right / wrong, not a shirt
+    ("expensive", 0, 2, 2, 0.85), ("expensive", 2, 0, 2, -1.15),   # expensive right / wrong, minus 0.15
+    ("defer", 0, 0, 2, 0.5), ("defer", 0, 0, 6, 0.5),              # defer is 0.5 whatever the label
+    ("cheap", 6, 0, 6, 1.0), ("cheap", 0, 6, 6, -2.0),             # a wrong answer on a true Shirt costs -2
+    ("expensive", 0, 6, 6, 0.85), ("expensive", 6, 0, 6, -2.15),
+    ("cheap", 6, 6, 0, -1.0),                                      # calling a T-shirt a Shirt is an ordinary error
+])
+def test_reward_table(action, cheap, expensive, label, expected):
+    from src.policy import reward
+    assert reward(action, cheap, expensive, label) == pytest.approx(expected)
+
+
+def test_reward_batch_matches_single_calls_and_rejects_unknown_actions():
+    from src.policy import reward
+    actions, cheap, expensive, labels = ["cheap", "expensive", "defer"], [6, 6, 0], [0, 6, 0], [6, 6, 6]
+    assert np.allclose(reward(actions, cheap, expensive, labels),
+                       [reward(a, c, e, l) for a, c, e, l in zip(actions, cheap, expensive, labels)])
+    with pytest.raises(ValueError):
+        reward("guess", 0, 0, 0)
+
+
+def test_state_features_shape_and_values():
+    from src.policy import state_features
+    probabilities = np.array([[0.7, 0.2] + [0.0125] * 8, [0.1] * 10])
+    images = torch.zeros(2, 1, 28, 28)
+    images[0, 0, 10:18, 10:18] = 1.0                                   # high pixel spread; image 1 is blank
+    features = state_features(probabilities, images, low_contrast_threshold=0.2)
+    assert features.shape == (2, 14)
+    assert features[0, 10] == pytest.approx(0.7) and features[0, 11] == pytest.approx(0.5)
+    assert features[1, 12] == pytest.approx(np.log(10), abs=1e-5)
+    assert features[0, 13] == 0 and features[1, 13] == 1

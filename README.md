@@ -57,6 +57,26 @@ What I knew when I wrote this: SmallCNN (the model the downstream comparison ret
 
 So I expect generated shirts **not** to beat repeating the real ones by more than the seed spread (about 5 points of shirt recall at 200 validation shirts), and validation accuracy to move by less than 1 point in either condition.
 
+## Decision-layer reward (written before training the policy)
+
+For each image the tool picks one of three actions: answer with the cheap model (SmallCNN, seed 0), pay for the expensive model (full-fine-tuned ResNet-18, seed 0), or defer to a person on the moderation team. The policy sees only the cheap model's output, because looking at the expensive model's answer already pays its cost. The reward, in `src/policy.py`:
+
+| Action | Right answer | Wrong answer | Wrong answer on a true Shirt |
+|---|---|---|---|
+| cheap | +1 | -1 | -2 |
+| expensive | +1 - 0.15 = 0.85 | -1.15 | -2.15 |
+| defer | 0.5 | 0.5 | 0.5 |
+
+Why these numbers: a wrong tag costs a seller views, and a missed Shirt is the error the client named, so it costs twice as much. Deferring is treated as correct but costs half a right answer, because someone on the moderation team has to look at it. The 0.15 for the expensive model is a guess at its time cost against the cheap one, fixed now and not tuned on any result.
+
+State: the cheap model's 10 softmax probabilities, its top probability, the top-1 minus top-2 margin, the entropy, and the low-contrast flag, 14 numbers. The policy is trained on holdout and compared on validation.
+
+**How it could be gamed**, and the check I will run after training:
+
+1. Deferring everything scores 0.5 per image with no work done by the tool. A policy can look good by sending the moderation team everything it is unsure about. Check: the defer rate overall, next to always-defer and the tuned confidence rule.
+2. Because of the shirt penalty, the policy can learn to defer every image the cheap model calls T-shirt, Shirt, Pullover or Coat. That "protects" shirt recall by giving the four hard classes to people. Check: the defer rate per class the cheap model predicted.
+3. The 0.15 is a guess. A lower cost would make "always expensive" the best policy with no judgement at all. Check: the expensive-call rate, and whether the policy beats the tuned confidence rule by more than the spread over its three seeds. If it does not, I will say the policy learned nothing the two-threshold rule does not already do.
+
 ## Results summary
 
 <A short table of the candidates against the budget from BRIEF.md. The full tables are in results/.>
