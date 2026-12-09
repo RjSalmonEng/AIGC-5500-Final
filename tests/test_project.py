@@ -139,3 +139,27 @@ def test_generator_output_shape_and_range():
     from src.generate import ConditionalGenerator, sample
     images = sample(ConditionalGenerator(), class_index=6, count=4, seed=0)
     assert images.shape == (4, 1, 28, 28) and images.min() >= 0 and images.max() <= 1
+
+
+# ---- Piece 3: the downstream training sets ----
+
+def test_repeat_condition_samples_only_real_shirts_up_to_420():
+    import run
+    torch.manual_seed(0)
+    labels = torch.tensor([0] * 420 + [6] * 150)
+    images = torch.rand(len(labels), 1, 28, 28)
+    new_images, new_labels, is_generated = run.downstream_train_set("repeat", images, labels, seed=0)
+    assert int((new_labels == 6).sum()) == 420 and len(new_labels) == len(labels) + 270
+    assert not is_generated.any()
+    shirt_images = images[labels == 6].flatten(1)
+    extra = new_images[len(labels):].flatten(1)
+    assert all((shirt_images == row).all(1).any() for row in extra)    # every extra image is one of the real shirts
+    assert torch.equal(run.downstream_train_set("repeat", images, labels, seed=0)[0], new_images)
+
+
+def test_none_condition_is_the_train_split_unchanged():
+    import run
+    labels = torch.tensor([0, 6, 6])
+    images = torch.rand(3, 1, 28, 28)
+    new_images, new_labels, is_generated = run.downstream_train_set("none", images, labels, seed=0)
+    assert torch.equal(new_images, images) and torch.equal(new_labels, labels) and not is_generated.any()

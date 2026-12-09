@@ -410,9 +410,65 @@ def run_generator_memorization():
     return rows
 
 
+DOWNSTREAM_CONDITIONS = ("none", "repeat", "generated")
+
+
+def downstream_train_set(condition, train_images, train_labels, seed):
+    """Returns (images, labels, is_generated) for one piece-3 condition. Generated images only ever enter train."""
+    import torch
+    is_generated = torch.zeros(len(train_labels), dtype=torch.bool)
+    if condition == "none":
+        return train_images, train_labels, is_generated
+    if condition == "repeat":
+        shirt_index = torch.nonzero(train_labels == config.RARE_CLASS).squeeze(1)
+        extra = shirt_index[torch.randint(0, len(shirt_index), (GENERATED_SHIRT_COUNT,),
+                                          generator=torch.Generator().manual_seed(seed))]
+        return (torch.cat([train_images, train_images[extra]]), torch.cat([train_labels, train_labels[extra]]),
+                torch.cat([is_generated, torch.zeros(GENERATED_SHIRT_COUNT, dtype=torch.bool)]))
+    if condition == "generated":
+        generated = load_generated_shirts()
+        return (torch.cat([train_images, generated["images"]]), torch.cat([train_labels, generated["labels"]]),
+                torch.cat([is_generated, generated["is_generated"]]))
+    raise ValueError(condition)
+
+
+def run_generated_data():
+    """SmallCNN with piece 1's tuned settings (no re-tuning) on seeds 0, 1, 2 under the three conditions."""
+    import json
+    import os
+    import torch
+    from src.train import train_classifier, evaluate_classifier, summary_row
+    from src.models import SmallCNN
+    tensors, threshold = load_project_tensors()
+    train_images, train_labels = tensors["train"]
+    val_images, val_labels = tensors["val"]
+    tuned = next(r for r in json.load(open(os.path.join(config.RESULTS_DIR, "foundations.json")))
+                 if r["model"] == "small_cnn" and r["seed"] == 0)
+    rows = []
+    for condition in DOWNSTREAM_CONDITIONS:
+        for seed in config.SEEDS:
+            images, labels, is_generated = downstream_train_set(condition, train_images, train_labels, seed)
+            torch.manual_seed(seed)      # same initial weights for every condition at a given seed
+            model, _, seconds = train_classifier(SmallCNN(), images, labels, tuned["learning_rate"],
+                                                 tuned["weight_decay"], config.SCRATCH_EPOCHS, seed=seed)
+            metrics = evaluate_classifier(model, val_images, val_labels.numpy(), threshold, split_name="val",
+                                          generated_flags=np.zeros(len(val_labels), dtype=bool))
+            recall = metrics["per_class_recall"]
+            rows.append({"condition": condition, "seed": seed, "train_size": len(labels),
+                         "generated_in_train": int(is_generated.sum()), **summary_row(metrics),
+                         "recall_tshirt": round(recall[0], 4), "recall_pullover": round(recall[2], 4),
+                         "recall_coat": round(recall[4], 4), "train_seconds": round(seconds, 1)})
+            print(f"{condition} seed {seed}: acc {metrics['accuracy']:.4f} shirt recall {metrics['rare_recall']:.4f} "
+                  f"precision {metrics['rare_precision']:.4f} T-shirt {recall[0]:.3f} Pullover {recall[2]:.3f} "
+                  f"Coat {recall[4]:.3f} ({seconds:.0f} s)", flush=True)
+    save_table(rows, "generated_data", folder=config.RESULTS_DIR)
+    return rows
+
+
 PIECES = {"data": run_data,
           "generator": run_generator,
           "generator_memorization": run_generator_memorization,
+          "generated_data": run_generated_data,
           "adapt_head_only": lambda: run_adaptation_variant("resnet18_head_only"),
           "adapt_lora": lambda: run_adaptation_variant("resnet18_lora"),
           "adapt_full_finetune": lambda: run_adaptation_variant("resnet18_full_finetune"),
