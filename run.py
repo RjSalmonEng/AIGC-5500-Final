@@ -153,8 +153,9 @@ def build_adaptation_variant(variant, learning_rate):
     raise ValueError(variant)
 
 
-def run_adaptation_variant(variant, learning_rates=None, weight_decays=None, epochs=None):
-    """Same protocol as piece 1: tune on seed 0 (validation macro-F1), then seeds 0, 1, 2 at the winner."""
+def run_adaptation_variant(variant, learning_rates=None, weight_decays=None, epochs=None, reuse_tuning=False):
+    """Same protocol as piece 1: tune on seed 0 (validation macro-F1), then seeds 0, 1, 2 at the winner.
+    reuse_tuning=True reads the grid already saved in results/adaptation_tuning.json and trains the seeds only."""
     import os
     import torch
     from src.data import to_resnet_input
@@ -177,14 +178,20 @@ def run_adaptation_variant(variant, learning_rates=None, weight_decays=None, epo
         return model, history, seconds, metrics
 
     tuning_rows = []
-    for learning_rate in learning_rates:
+    if reuse_tuning:
+        import json
+        saved = json.load(open(os.path.join(config.RESULTS_DIR, "adaptation_tuning.json")))
+        tuning_rows = [row for row in saved if row["model"] == variant]
+        assert len(tuning_rows) == len(learning_rates) * len(weight_decays), "the saved grid is incomplete"
+    for learning_rate in ([] if reuse_tuning else learning_rates):
         for weight_decay in weight_decays:
             _, _, seconds, metrics = train_one(learning_rate, weight_decay, seed=0)
             tuning_rows.append({"model": variant, "learning_rate": learning_rate, "weight_decay": weight_decay,
                                 "seed": 0, "epochs": epochs, **summary_row(metrics), "train_seconds": round(seconds, 1)})
             print(f"tune {variant} lr {learning_rate} wd {weight_decay}: macro-F1 {metrics['macro_f1']:.4f} "
                   f"acc {metrics['accuracy']:.4f} shirt recall {metrics['rare_recall']:.4f} ({seconds:.0f} s)", flush=True)
-    merge_rows("adaptation_tuning", tuning_rows)
+    if not reuse_tuning:
+        merge_rows("adaptation_tuning", tuning_rows)
     best = max(tuning_rows, key=lambda row: row["macro_f1"])
     print(f"chosen for {variant}: lr {best['learning_rate']} wd {best['weight_decay']}", flush=True)
     seed_rows = []
@@ -410,6 +417,8 @@ PIECES = {"data": run_data,
           "adapt_lora": lambda: run_adaptation_variant("resnet18_lora"),
           "adapt_full_finetune": lambda: run_adaptation_variant("resnet18_full_finetune"),
           "adapt_random_init": lambda: (run_adaptation_variant("resnet18_random_init"), plot_adaptation()),
+          "retime_random_init": lambda: (run_adaptation_variant("resnet18_random_init", reuse_tuning=True),
+                                         plot_adaptation()),
           "plot_adaptation": plot_adaptation,
           "baseline": lambda: run_foundation_model("softmax_regression"),
           "cnn": lambda: run_foundation_model("small_cnn"),

@@ -166,8 +166,8 @@
     "other_accuracy": 0.8571,
     "trainable_parameters": 11181642,
     "total_parameters": 11181642,
-    "train_seconds": 443.3,
-    "seconds_per_epoch": 55.4
+    "train_seconds": 385.9,
+    "seconds_per_epoch": 48.2
   },
   {
     "model": "resnet18_random_init",
@@ -183,8 +183,8 @@
     "other_accuracy": 0.8627,
     "trainable_parameters": 11181642,
     "total_parameters": 11181642,
-    "train_seconds": 459.5,
-    "seconds_per_epoch": 57.4
+    "train_seconds": 314.4,
+    "seconds_per_epoch": 39.3
   },
   {
     "model": "resnet18_random_init",
@@ -200,7 +200,7 @@
     "other_accuracy": 0.8596,
     "trainable_parameters": 11181642,
     "total_parameters": 11181642,
-    "train_seconds": 394.1,
-    "seconds_per_epoch": 49.3
+    "train_seconds": 310.8,
+    "seconds_per_epoch": 38.9
   }
 ]
