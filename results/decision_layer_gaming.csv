@@ -1,0 +1,7 @@
+beats_by_more_than_seed_range,cheap_accuracy_on_deferred,defer_rate,defer_rate_predicted_Ankle boot,defer_rate_predicted_Bag,defer_rate_predicted_Coat,defer_rate_predicted_Dress,defer_rate_predicted_Pullover,defer_rate_predicted_Sandal,defer_rate_predicted_Shirt,defer_rate_predicted_Sneaker,defer_rate_predicted_T-shirt/top,defer_rate_predicted_Trouser,defer_rate_true_shirt,deferred_count,expensive_rate,margin,rule,seed_range,share_of_deferred_predicted_top_classes
+,0.5083,0.0905,0.0199,0.0244,0.1916,0.1212,0.1145,0.03,0.5818,0.0354,0.1024,0.005,0.365,181,0.111,,confidence_rule,,0.7403
+,0.6224,0.3125,0.0299,0.0537,0.7548,0.2727,0.511,0.04,1.0,0.096,0.6063,0.0249,0.945,625,0.0,,reinforce_seed0,,0.8352
+,0.6274,0.31,0.0,0.0537,0.8123,0.2778,0.5859,0.01,1.0,0.0051,0.5748,0.0249,0.945,620,0.017,,reinforce_seed1,,0.8806
+,0.6092,0.293,0.0,0.0537,0.6897,0.2626,0.5286,0.03,1.0,0.0152,0.6063,0.0249,0.925,586,0.014,,reinforce_seed2,,0.8686
+,0.0,0.069,0.0199,0.0195,0.1456,0.0859,0.1233,0.005,0.0909,0.0101,0.1535,0.0,0.41,138,0.061,,oracle,,0.7971
+True,,,,,,,,,,,,,,,,0.0546,margin_over_confidence_rule,0.0073,

@@ -591,8 +591,48 @@ def plot_decision_layer(rows):
     figure.savefig(os.path.join(config.FIGURES_DIR, "decision_layer_rates.png"), dpi=150)
 
 
+def run_decision_gaming():
+    """The three checks written with the reward: defer rate overall and per class the cheap model predicted,
+    expensive-call rate, and the policy's margin over the confidence rule against its spread over seeds."""
+    import json
+    import os
+    saved = torch.load(os.path.join(config.MODELS_DIR, "decision_actions.pt"))
+    cheap_prediction, labels = saved["cheap_prediction"], saved["labels"]
+    decision_rows = {row["rule"]: row for row in json.load(open(os.path.join(config.RESULTS_DIR, "decision_layer.json")))}
+    rows = []
+    for name in ["confidence_rule", "reinforce_seed0", "reinforce_seed1", "reinforce_seed2", "oracle"]:
+        actions = saved["actions"][name]
+        row = {"rule": name, "defer_rate": round(float((actions == 2).mean()), 4),
+               "expensive_rate": round(float((actions == 1).mean()), 4),
+               "defer_rate_true_shirt": round(float((actions[labels == config.RARE_CLASS] == 2).mean()), 4),
+               "deferred_count": int((actions == 2).sum())}
+        for class_index, class_name in enumerate(config.CLASS_NAMES):
+            predicted = cheap_prediction == class_index
+            row[f"defer_rate_predicted_{class_name}"] = round(float((actions[predicted] == 2).mean()), 4)
+        deferred = actions == 2
+        row["share_of_deferred_predicted_top_classes"] = round(
+            float(np.isin(cheap_prediction[deferred], [0, 2, 4, 6]).mean()), 4) if deferred.any() else None
+        row["cheap_accuracy_on_deferred"] = round(float((cheap_prediction[deferred] == labels[deferred]).mean()), 4) \
+            if deferred.any() else None
+        rows.append(row)
+        print(f"{name:16s} defer {row['defer_rate']:.3f} expensive {row['expensive_rate']:.3f} "
+              f"of deferred, predicted T-shirt/Pullover/Coat/Shirt {row['share_of_deferred_predicted_top_classes']} "
+              f"cheap accuracy on deferred {row['cheap_accuracy_on_deferred']}", flush=True)
+        print("   defer rate by cheap prediction: " + ", ".join(
+            f"{c} {row[f'defer_rate_predicted_{c}']:.2f}" for c in config.CLASS_NAMES), flush=True)
+    policy_rewards = [decision_rows[f"reinforce_seed{seed}"]["mean_reward"] for seed in config.SEEDS]
+    margin = float(np.mean(policy_rewards)) - decision_rows["confidence_rule"]["mean_reward"]
+    spread = float(max(policy_rewards) - min(policy_rewards))
+    rows.append({"rule": "margin_over_confidence_rule", "margin": round(margin, 4), "seed_range": round(spread, 4),
+                 "beats_by_more_than_seed_range": bool(margin > spread)})
+    print(f"policy mean reward minus confidence rule: {margin:.4f}; range over seeds {spread:.4f}", flush=True)
+    save_table(rows, "decision_layer_gaming", folder=config.RESULTS_DIR)
+    return rows
+
+
 PIECES = {"data": run_data,
           "decide": run_decision_layer,
+          "decide_gaming": run_decision_gaming,
           "generator": run_generator,
           "generator_memorization": run_generator_memorization,
           "generated_data": run_generated_data,

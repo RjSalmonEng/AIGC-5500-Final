@@ -77,6 +77,16 @@ State: the cheap model's 10 softmax probabilities, its top probability, the top-
 2. Because of the shirt penalty, the policy can learn to defer every image the cheap model calls T-shirt, Shirt, Pullover or Coat. That "protects" shirt recall by giving the four hard classes to people. Check: the defer rate per class the cheap model predicted.
 3. The 0.15 is a guess. A lower cost would make "always expensive" the best policy with no judgement at all. Check: the expensive-call rate, and whether the policy beats the tuned confidence rule by more than the spread over its three seeds. If it does not, I will say the policy learned nothing the two-threshold rule does not already do.
 
+### How it turned out (checked after training)
+
+On validation the policy's mean reward was 0.8143, 0.8070 and 0.8109 (seeds 0, 1, 2), against 0.7561 for the confidence rule tuned on holdout (answer cheap above 0.8, defer below 0.6, otherwise expensive), 0.6615 for always-cheap, 0.5970 for always-expensive, 0.5000 for always-defer and 0.9564 for the per-input best. It beats the rule by 0.055, more than its range over seeds (0.007). On the reward it was given, the policy is better. On the checks written before training, it won mostly through the second way of gaming:
+
+- It defers 29% to 31% of validation images (the rule defers 9%, the per-input best 7%).
+- It defers every image the cheap model calls Shirt (100% on all three seeds), 69% to 81% of those it calls Coat, and 51% to 61% of those it calls T-shirt or Pullover; 84% to 88% of what it defers is one of those four classes. The cheap model was right on 61% to 63% of the images the policy deferred, so many of them did not need a person.
+- It almost never calls the expensive model (0% to 1.7% of images, the rule 11%). Deferring scores 0.5 for sure, while an expensive answer on an image the cheap model finds hard scores 0.85 or -1.15 to -2.15, so with this reward deferring is the safer bet. The shirt recall of 0.925 to 0.945 is mostly people tagging shirts, not the tool.
+
+What I take from this: the policy learned the reward, not the job. The 0.5 for deferring is too generous for a moderation team that would see about 600 of every 2,000 listings. A client would have to put a price on a person's time before this policy could be trusted, and I did not change the reward after seeing the result. The time cost of the policy is low (1.07 to 1.23 ms expected per input against 2.14 ms for the rule) only because it hands the hard images to people instead of to the expensive model.
+
 ## Results summary
 
 <A short table of the candidates against the budget from BRIEF.md. The full tables are in results/.>
