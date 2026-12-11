@@ -1,0 +1,89 @@
+[
+  {
+    "rule": "always_cheap",
+    "mean_reward": 0.6615,
+    "answered_accuracy": 0.87,
+    "shirt_recall_deferred_correct": 0.215,
+    "cheap_rate": 1.0,
+    "expensive_rate": 0.0,
+    "defer_rate": 0.0,
+    "expected_ms_per_input": 1.0698
+  },
+  {
+    "rule": "always_expensive",
+    "mean_reward": 0.597,
+    "answered_accuracy": 0.895,
+    "shirt_recall_deferred_correct": 0.57,
+    "cheap_rate": 0.0,
+    "expensive_rate": 1.0,
+    "defer_rate": 0.0,
+    "expected_ms_per_input": 10.7349
+  },
+  {
+    "rule": "always_defer",
+    "mean_reward": 0.5,
+    "answered_accuracy": null,
+    "shirt_recall_deferred_correct": 1.0,
+    "cheap_rate": 0.0,
+    "expensive_rate": 0.0,
+    "defer_rate": 1.0,
+    "expected_ms_per_input": 1.0698
+  },
+  {
+    "rule": "confidence_rule",
+    "mean_reward": 0.7561,
+    "answered_accuracy": 0.9219,
+    "shirt_recall_deferred_correct": 0.6,
+    "cheap_rate": 0.7985,
+    "expensive_rate": 0.111,
+    "defer_rate": 0.0905,
+    "expected_ms_per_input": 2.1426,
+    "note": "high 0.8, low 0.6, chosen on holdout"
+  },
+  {
+    "rule": "reinforce_seed0",
+    "mean_reward": 0.8143,
+    "answered_accuracy": 0.9825,
+    "shirt_recall_deferred_correct": 0.945,
+    "cheap_rate": 0.6875,
+    "expensive_rate": 0.0,
+    "defer_rate": 0.3125,
+    "expected_ms_per_input": 1.0698
+  },
+  {
+    "rule": "reinforce_seed1",
+    "mean_reward": 0.807,
+    "answered_accuracy": 0.9783,
+    "shirt_recall_deferred_correct": 0.945,
+    "cheap_rate": 0.673,
+    "expensive_rate": 0.017,
+    "defer_rate": 0.31,
+    "expected_ms_per_input": 1.2341
+  },
+  {
+    "rule": "reinforce_seed2",
+    "mean_reward": 0.8109,
+    "answered_accuracy": 0.9767,
+    "shirt_recall_deferred_correct": 0.925,
+    "cheap_rate": 0.693,
+    "expensive_rate": 0.014,
+    "defer_rate": 0.293,
+    "expected_ms_per_input": 1.2051
+  },
+  {
+    "rule": "oracle",
+    "mean_reward": 0.9564,
+    "answered_accuracy": 1.0,
+    "shirt_recall_deferred_correct": 1.0,
+    "cheap_rate": 0.87,
+    "expensive_rate": 0.061,
+    "defer_rate": 0.069,
+    "expected_ms_per_input": 1.6594,
+    "note": "best action given the true label; an upper bound, not a candidate"
+  },
+  {
+    "rule": "reinforce_mean",
+    "mean_reward": 0.8107,
+    "note": "sd 0.0037 over seeds 0, 1, 2"
+  }
+]

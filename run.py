@@ -2,6 +2,7 @@
 import sys
 
 import numpy as np
+import torch
 
 from src import config
 from src.data import (load_pool, make_splits, split_tensors, low_contrast_threshold, low_contrast_mask,
@@ -465,7 +466,133 @@ def run_generated_data():
     return rows
 
 
+class WithInputTransform(torch.nn.Module):
+    """A model with its input transform inside, so the timed call includes the resize and normalisation."""
+
+    def __init__(self, model, transform):
+        super().__init__()
+        self.model, self.transform = model, transform
+
+    def forward(self, images):
+        return self.model(self.transform(images) if self.transform else images)
+
+
+def build_decision_inputs():
+    """Cheap (SmallCNN seed 0) and expensive (full-FT ResNet-18 seed 0) predictions on holdout and val, computed
+    once and cached in models/decision_inputs.pt, plus each model's median one-thread time at batch 1."""
+    import os
+    import torch
+    from src.train import predict_logits
+    from src.utils import time_model
+    tensors, threshold = load_project_tensors()
+    cheap, cheap_transform = load_classifier("small_cnn", seed=0)
+    expensive, expensive_transform = load_classifier("resnet18_full_finetune", seed=0)
+    inputs = {"threshold": threshold}
+    for split in ("holdout", "val"):
+        images, labels = tensors[split]
+        inputs[split] = {
+            "images": images, "labels": labels.numpy(),
+            "cheap_probabilities": torch.softmax(predict_logits(cheap, images, cheap_transform), 1).numpy(),
+            "expensive_prediction": predict_logits(expensive, images, expensive_transform).argmax(1).numpy()}
+    example = tensors["val"][0][:1]
+    inputs["timing"] = {name: time_model(WithInputTransform(model, transform), example, n_warm=30, n_rep=300, threads=1)
+                        for name, model, transform in [("cheap", cheap, cheap_transform),
+                                                       ("expensive", expensive, expensive_transform)]}
+    torch.save(inputs, os.path.join(config.MODELS_DIR, "decision_inputs.pt"))
+    return inputs
+
+
+def run_decision_layer():
+    """Train the REINFORCE policy on holdout (seeds 0, 1, 2) and compare it on validation with always-cheap,
+    always-expensive, always-defer, the confidence rule tuned on holdout, and the per-input best."""
+    import os
+    import torch
+    from src import policy
+    inputs = build_decision_inputs()
+    cheap_ms, expensive_ms = inputs["timing"]["cheap"]["median_ms"], inputs["timing"]["expensive"]["median_ms"]
+    print(f"one-thread batch-1 median: cheap {cheap_ms:.3f} ms, expensive {expensive_ms:.3f} ms", flush=True)
+    split_data = {}
+    for split in ("holdout", "val"):
+        data = inputs[split]
+        cheap_prediction = data["cheap_probabilities"].argmax(1)
+        split_data[split] = dict(
+            cheap_prediction=cheap_prediction, expensive_prediction=data["expensive_prediction"], labels=data["labels"],
+            features=policy.state_features(data["cheap_probabilities"], data["images"], inputs["threshold"]),
+            rewards=policy.reward_table(cheap_prediction, data["expensive_prediction"], data["labels"]),
+            max_probability=data["cheap_probabilities"].max(1))
+    holdout, val = split_data["holdout"], split_data["val"]
+
+    def summarize(actions):
+        return policy.summarize_actions(actions, val["rewards"], val["cheap_prediction"], val["expensive_prediction"],
+                                        val["labels"], cheap_ms, expensive_ms)
+
+    rule = policy.tune_confidence_rule(holdout["max_probability"], holdout["rewards"])
+    print(f"confidence rule chosen on holdout: high {rule['high']}, low {rule['low']} "
+          f"(holdout mean reward {rule['holdout_mean_reward']})", flush=True)
+    val_actions = {"always_cheap": np.zeros(len(val["labels"]), dtype=int),
+                   "always_expensive": np.ones(len(val["labels"]), dtype=int),
+                   "always_defer": np.full(len(val["labels"]), 2),
+                   "confidence_rule": policy.confidence_rule_actions(val["max_probability"], rule["high"], rule["low"])}
+    histories = []
+    for seed in config.SEEDS:
+        network, mean, std, history = policy.train_policy(holdout["features"], holdout["rewards"], seed)
+        val_actions[f"reinforce_seed{seed}"] = policy.policy_actions(network, mean, std, val["features"])
+        histories += [{"seed": seed, **row} for row in history]
+        holdout_reward = float(holdout["rewards"][np.arange(len(holdout["labels"])),
+                                                  policy.policy_actions(network, mean, std, holdout["features"])].mean())
+        print(f"policy seed {seed}: holdout mean reward {holdout_reward:.4f}, final baseline {history[-1]['baseline']}",
+              flush=True)
+    val_actions["oracle"] = policy.oracle_actions(val["rewards"])
+    rows = []
+    for name, actions in val_actions.items():
+        row = {"rule": name, **summarize(actions)}
+        if name == "confidence_rule":
+            row["note"] = f"high {rule['high']}, low {rule['low']}, chosen on holdout"
+        elif name == "oracle":
+            row["note"] = "best action given the true label; an upper bound, not a candidate"
+        rows.append(row)
+        print(f"{name:18s} reward {row['mean_reward']:.4f} answered acc {row['answered_accuracy']} "
+              f"shirt recall {row['shirt_recall_deferred_correct']:.4f} expensive {row['expensive_rate']:.3f} "
+              f"defer {row['defer_rate']:.3f} ms {row['expected_ms_per_input']:.3f}", flush=True)
+    policy_rewards = [row["mean_reward"] for row in rows if row["rule"].startswith("reinforce")]
+    rows.append({"rule": "reinforce_mean", "mean_reward": round(float(np.mean(policy_rewards)), 4),
+                 "note": f"sd {np.std(policy_rewards, ddof=1):.4f} over seeds 0, 1, 2"})
+    save_table(rows, "decision_layer", folder=config.RESULTS_DIR)
+    save_table(histories, "decision_layer_training", folder=config.RESULTS_DIR)
+    torch.save({"actions": val_actions, "cheap_prediction": val["cheap_prediction"], "labels": val["labels"],
+                "rule": rule, "cheap_ms": cheap_ms, "expensive_ms": expensive_ms},
+               os.path.join(config.MODELS_DIR, "decision_actions.pt"))
+    plot_decision_layer(rows)
+    return rows
+
+
+def plot_decision_layer(rows):
+    import os
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    shown = [row for row in rows if "cheap_rate" in row]
+    names = [row["rule"].replace("_", " ") for row in shown]
+    figure, (rates_axis, reward_axis) = plt.subplots(1, 2, figsize=(12, 4.5))
+    bottom = np.zeros(len(shown))
+    for key, label, shade in [("cheap_rate", "cheap", "white"), ("expensive_rate", "expensive", "gray"),
+                              ("defer_rate", "defer", "black")]:
+        values = np.array([row[key] for row in shown])
+        rates_axis.barh(names, values, left=bottom, color=shade, edgecolor="black", label=label)
+        bottom += values
+    rates_axis.set_xlabel("share of validation images")
+    rates_axis.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, frameon=False)
+    rates_axis.invert_yaxis()
+    reward_axis.barh(names, [row["mean_reward"] for row in shown], color="lightgray", edgecolor="black")
+    reward_axis.set_xlabel("mean reward on validation")
+    reward_axis.invert_yaxis()
+    reward_axis.set_yticks([])
+    figure.tight_layout()
+    figure.savefig(os.path.join(config.FIGURES_DIR, "decision_layer_rates.png"), dpi=150)
+
+
 PIECES = {"data": run_data,
+          "decide": run_decision_layer,
           "generator": run_generator,
           "generator_memorization": run_generator_memorization,
           "generated_data": run_generated_data,

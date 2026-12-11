@@ -60,3 +60,108 @@ def state_features(cheap_probabilities, images, low_contrast_threshold):
     low_contrast = np.asarray(low_contrast_mask(images, low_contrast_threshold), dtype=np.float64)
     return np.column_stack([probabilities, top_two[:, 1], top_two[:, 1] - top_two[:, 0], entropy,
                             low_contrast]).astype(np.float32)
+
+
+# ---- Training the policy and the rules it is compared with ----
+
+POLICY_HIDDEN = 32
+POLICY_UPDATES = 3000
+POLICY_BATCH = 64
+POLICY_LEARNING_RATE = 3e-3
+ENTROPY_BONUS = 0.01
+BASELINE_MOMENTUM = 0.9
+CONFIDENCE_HIGH_GRID = (0.6, 0.7, 0.8, 0.9, 0.95, 0.99)
+CONFIDENCE_LOW_GRID = (0.0, 0.2, 0.4, 0.6)
+
+
+def reward_table(cheap_prediction, expensive_prediction, true_label):
+    """(N, 3) rewards of the three actions for every image, in the order of ACTIONS."""
+    count = len(true_label)
+    return np.column_stack([reward(np.full(count, index), cheap_prediction, expensive_prediction, true_label)
+                            for index in range(len(ACTIONS))])
+
+
+def make_policy_network():
+    import torch.nn as nn
+    return nn.Sequential(nn.Linear(14, POLICY_HIDDEN), nn.ReLU(), nn.Linear(POLICY_HIDDEN, len(ACTIONS)))
+
+
+def train_policy(features, rewards, seed):
+    """REINFORCE as a one-step contextual bandit: sample an action, observe its reward, loss =
+    -(reward - baseline) * log pi(action | state) - entropy bonus, baseline a running mean of rewards.
+    features (N, 14) and rewards (N, 3) are from holdout. Returns (network, feature mean, feature std, history)."""
+    import torch
+    from .utils import set_seed
+    set_seed(seed)
+    torch.set_num_threads(config.TRAIN_THREADS)
+    feature_mean, feature_std = features.mean(0), features.std(0) + 1e-6
+    inputs = torch.tensor((features - feature_mean) / feature_std, dtype=torch.float32)
+    reward_tensor = torch.tensor(rewards, dtype=torch.float32)
+    network = make_policy_network()
+    optimizer = torch.optim.Adam(network.parameters(), lr=POLICY_LEARNING_RATE)
+    batch_generator = torch.Generator().manual_seed(seed)
+    baseline, history = 0.0, []
+    for update in range(POLICY_UPDATES):
+        index = torch.randint(0, len(inputs), (POLICY_BATCH,), generator=batch_generator)
+        distribution = torch.distributions.Categorical(logits=network(inputs[index]))
+        actions = distribution.sample()
+        batch_rewards = reward_tensor[index, actions]
+        advantage = batch_rewards - baseline
+        loss = -(advantage * distribution.log_prob(actions)).mean() - ENTROPY_BONUS * distribution.entropy().mean()
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        optimizer.step()
+        baseline = BASELINE_MOMENTUM * baseline + (1 - BASELINE_MOMENTUM) * float(batch_rewards.mean())
+        if (update + 1) % 500 == 0:
+            history.append({"update": update + 1, "baseline": round(baseline, 4),
+                            "entropy": round(float(distribution.entropy().mean()), 4)})
+    return network, feature_mean, feature_std, history
+
+
+def policy_actions(network, feature_mean, feature_std, features):
+    """The most probable action for every image (index into ACTIONS)."""
+    import torch
+    with torch.no_grad():
+        logits = network(torch.tensor((features - feature_mean) / feature_std, dtype=torch.float32))
+    return logits.argmax(1).numpy()
+
+
+def confidence_rule_actions(max_probability, high, low):
+    """cheap if the cheap model's top probability is above high, defer if below low, otherwise expensive."""
+    return np.where(max_probability > high, 0, np.where(max_probability < low, 2, 1))
+
+
+def tune_confidence_rule(max_probability, rewards):
+    """Thresholds with the highest mean reward on the split given (holdout), over the grid with high > low."""
+    best = None
+    for high in CONFIDENCE_HIGH_GRID:
+        for low in CONFIDENCE_LOW_GRID:
+            if high <= low:
+                continue
+            actions = confidence_rule_actions(max_probability, high, low)
+            value = float(rewards[np.arange(len(actions)), actions].mean())
+            if best is None or value > best[0]:
+                best = (value, high, low)
+    return {"holdout_mean_reward": round(best[0], 4), "high": best[1], "low": best[2]}
+
+
+def oracle_actions(rewards):
+    """The best action per image given the true label: an upper bound, not a candidate."""
+    return rewards.argmax(1)
+
+
+def summarize_actions(actions, rewards, cheap_prediction, expensive_prediction, true_label, cheap_ms, expensive_ms):
+    """Mean reward, accuracy of answered images, shirt recall (a deferred shirt counts as correct, because a person
+    tags it), expensive-call rate, defer rate, and expected time per input (cheap always runs)."""
+    actions = np.asarray(actions)
+    answer = np.where(actions == 1, expensive_prediction, cheap_prediction)
+    answered = actions != 2
+    correct = answer == true_label
+    shirts = true_label == config.RARE_CLASS
+    return {"mean_reward": round(float(rewards[np.arange(len(actions)), actions].mean()), 4),
+            "answered_accuracy": round(float(correct[answered].mean()), 4) if answered.any() else None,
+            "shirt_recall_deferred_correct": round(float((correct | ~answered)[shirts].mean()), 4),
+            "cheap_rate": round(float((actions == 0).mean()), 4),
+            "expensive_rate": round(float((actions == 1).mean()), 4),
+            "defer_rate": round(float((actions == 2).mean()), 4),
+            "expected_ms_per_input": round(cheap_ms + float((actions == 1).mean()) * expensive_ms, 4)}

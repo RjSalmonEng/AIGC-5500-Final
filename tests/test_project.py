@@ -199,3 +199,15 @@ def test_state_features_shape_and_values():
     assert features[0, 10] == pytest.approx(0.7) and features[0, 11] == pytest.approx(0.5)
     assert features[1, 12] == pytest.approx(np.log(10), abs=1e-5)
     assert features[0, 13] == 0 and features[1, 13] == 1
+
+
+def test_confidence_rule_oracle_and_summary_on_a_hand_made_case():
+    from src.policy import confidence_rule_actions, oracle_actions, reward_table, summarize_actions
+    assert list(confidence_rule_actions(np.array([0.95, 0.7, 0.3]), high=0.8, low=0.5)) == [0, 1, 2]
+    cheap, expensive, labels = np.array([0, 1, 2]), np.array([0, 6, 6]), np.array([0, 6, 2])
+    rewards = reward_table(cheap, expensive, labels)
+    assert list(oracle_actions(rewards)) == [0, 1, 0]               # cheap right, expensive right, cheap right
+    summary = summarize_actions(np.array([0, 2, 1]), rewards, cheap, expensive, labels, cheap_ms=1.0, expensive_ms=10.0)
+    assert summary["shirt_recall_deferred_correct"] == 1.0          # the deferred shirt counts as tagged by a person
+    assert summary["answered_accuracy"] == 0.5 and summary["defer_rate"] == pytest.approx(1 / 3, abs=1e-3)
+    assert summary["expected_ms_per_input"] == pytest.approx(1.0 + 10.0 / 3, abs=1e-3)

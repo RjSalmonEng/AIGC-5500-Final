@@ -1,0 +1,110 @@
+[
+  {
+    "seed": 0,
+    "update": 500,
+    "baseline": 0.7856,
+    "entropy": 0.0829
+  },
+  {
+    "seed": 0,
+    "update": 1000,
+    "baseline": 0.7821,
+    "entropy": 0.0815
+  },
+  {
+    "seed": 0,
+    "update": 1500,
+    "baseline": 0.8032,
+    "entropy": 0.0367
+  },
+  {
+    "seed": 0,
+    "update": 2000,
+    "baseline": 0.786,
+    "entropy": 0.0236
+  },
+  {
+    "seed": 0,
+    "update": 2500,
+    "baseline": 0.8101,
+    "entropy": 0.0459
+  },
+  {
+    "seed": 0,
+    "update": 3000,
+    "baseline": 0.7962,
+    "entropy": 0.0666
+  },
+  {
+    "seed": 1,
+    "update": 500,
+    "baseline": 0.7841,
+    "entropy": 0.0859
+  },
+  {
+    "seed": 1,
+    "update": 1000,
+    "baseline": 0.819,
+    "entropy": 0.0217
+  },
+  {
+    "seed": 1,
+    "update": 1500,
+    "baseline": 0.7816,
+    "entropy": 0.0386
+  },
+  {
+    "seed": 1,
+    "update": 2000,
+    "baseline": 0.8032,
+    "entropy": 0.0921
+  },
+  {
+    "seed": 1,
+    "update": 2500,
+    "baseline": 0.7831,
+    "entropy": 0.0345
+  },
+  {
+    "seed": 1,
+    "update": 3000,
+    "baseline": 0.7957,
+    "entropy": 0.0466
+  },
+  {
+    "seed": 2,
+    "update": 500,
+    "baseline": 0.7968,
+    "entropy": 0.0531
+  },
+  {
+    "seed": 2,
+    "update": 1000,
+    "baseline": 0.8039,
+    "entropy": 0.0708
+  },
+  {
+    "seed": 2,
+    "update": 1500,
+    "baseline": 0.7828,
+    "entropy": 0.0248
+  },
+  {
+    "seed": 2,
+    "update": 2000,
+    "baseline": 0.7871,
+    "entropy": 0.0401
+  },
+  {
+    "seed": 2,
+    "update": 2500,
+    "baseline": 0.7933,
+    "entropy": 0.0458
+  },
+  {
+    "seed": 2,
+    "update": 3000,
+    "baseline": 0.8091,
+    "entropy": 0.0275
+  }
+]
