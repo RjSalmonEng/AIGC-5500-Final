@@ -87,6 +87,16 @@ On validation the policy's mean reward was 0.8143, 0.8070 and 0.8109 (seeds 0, 1
 
 What I take from this: the policy learned the reward, not the job. The 0.5 for deferring is too generous for a moderation team that would see about 600 of every 2,000 listings. A client would have to put a price on a person's time before this policy could be trusted, and I did not change the reward after seeing the result. The time cost of the policy is low (1.07 to 1.23 ms expected per input against 2.14 ms for the rule) only because it hands the hard images to people instead of to the expensive model.
 
+## Prediction (written before training the students)
+
+What I knew when I wrote this: the teacher, full-fine-tuned ResNet-18 seed 0, has validation accuracy 0.8950 and shirt recall 0.57. SmallCNN (468,202 parameters, 1.88 MB saved) has 0.8700 to 0.8785 and shirt recall 0.215 to 0.31, trained with crop-and-flip augmentation. In piece 4 I timed both on one thread at batch 1: SmallCNN 1.07 ms median, ResNet-18 9.67 ms. I had written the student (SmallCNN's layout with half the channels, 117,626 parameters, 0.48 MB saved in float32) and the loss (T = 4, alpha = 0.7, neither tuned) and had not trained either student. Both students are trained without augmentation so they see identical inputs, start from the same weights at each seed, and get the same tuning effort as every other model (8 runs on seed 0, chosen on validation macro-F1).
+
+- **Label-only student:** 0.83 to 0.86 validation accuracy, 1 to 4 points under SmallCNN, because it has a quarter of the parameters and no augmentation, so it will overfit 3,930 images. Shirt recall 0.10 to 0.30.
+- **Distilled student:** 1 to 2 points above the label-only student (0.85 to 0.87), still under SmallCNN and well under the teacher. The teacher's soft targets say how much a shirt looks like a pullover or a T-shirt, which a hard label cannot, so I expect the largest gain on shirts: shirt recall 0.25 to 0.45. Not 0.60, so the student will not meet the brief on shirts by itself.
+- **If the gain is smaller than the spread over the three seeds** (about 1 point of accuracy, about 5 points of shirt recall at 200 shirts), I will say distillation did not pay for itself here.
+- **Size:** 0.48 MB for both, a quarter of SmallCNN and a hundredth of ResNet-18 (45 MB), well inside the 4 MB budget.
+- **Time:** 0.4 to 0.7 ms per input on one thread, faster than SmallCNN's 1.07 ms but not four times faster, because at batch 1 the fixed cost of each layer call is a large part of the time.
+
 ## Results summary
 
 <A short table of the candidates against the budget from BRIEF.md. The full tables are in results/.>
