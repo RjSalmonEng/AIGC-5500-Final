@@ -125,3 +125,21 @@ def layerwise_param_groups(model, head_lr, decay=0.5):
     grouped = [p for group in param_groups for p in group["params"]]
     assert len(grouped) == len(trainable) and {id(p) for p in grouped} == {id(p) for p in trainable}
     return param_groups
+
+
+# ---- Piece 5: the distillation student ----
+
+class StudentCNN(nn.Module):
+    """SmallCNN's layout with half the channels (16, 16, 32, 32) and a 64-unit hidden layer. No pretrained weights."""
+
+    def __init__(self):
+        super().__init__()
+        self.features = nn.Sequential(
+            *_conv_block(1, 16, True), *_conv_block(16, 16, True), nn.MaxPool2d(2),
+            *_conv_block(16, 32, True), *_conv_block(32, 32, True), nn.MaxPool2d(2))
+        self.classifier = nn.Sequential(
+            nn.Flatten(), nn.Dropout(0.3), nn.Linear(32 * 7 * 7, 64), nn.ReLU(inplace=True),
+            nn.Dropout(0.3), nn.Linear(64, config.NUM_CLASSES))
+
+    def forward(self, images):
+        return self.classifier(self.features(images))

@@ -630,7 +630,75 @@ def run_decision_gaming():
     return rows
 
 
+STUDENT_VARIANTS = ("student_label_only", "student_distilled")
+
+
+def run_distillation():
+    """The label-only and distilled students, both without augmentation and from the same initial weights at each
+    seed, each tuned on the student grid (seed 0, validation macro-F1) and trained on seeds 0, 1, 2.
+    Teacher: full-FT ResNet-18 seed 0, its logits on the train images computed once without augmentation."""
+    import os
+    from src.compress import distillation_loss
+    from src.data import to_resnet_input
+    from src.models import StudentCNN, count_parameters
+    from src.train import train_classifier, evaluate_classifier, summary_row, predict_logits
+    tensors, threshold = load_project_tensors()
+    train_images, train_labels = tensors["train"]
+    val_images, val_labels = tensors["val"]
+    teacher, teacher_transform = load_classifier("resnet18_full_finetune", seed=0)
+    teacher_logits = predict_logits(teacher, train_images, teacher_transform)
+    torch.save(teacher_logits, os.path.join(config.MODELS_DIR, "teacher_train_logits.pt"))
+    teacher_val_prediction = predict_logits(teacher, val_images, teacher_transform).argmax(1).numpy()
+    print(f"teacher accuracy on its own train images (no augmentation): "
+          f"{(teacher_logits.argmax(1) == train_labels).float().mean():.4f}", flush=True)
+
+    def train_one(variant, learning_rate, weight_decay, seed):
+        torch.manual_seed(seed)          # both students start from the same weights at a given seed
+        model = StudentCNN()
+        distilled = variant == "student_distilled"
+        model, history, seconds = train_classifier(
+            model, train_images, train_labels, learning_rate, weight_decay, config.SCRATCH_EPOCHS, seed=seed,
+            distill_teacher_logits=teacher_logits if distilled else None,
+            distill_loss=distillation_loss if distilled else None, augment=False)
+        return model, history, seconds, evaluate_classifier(model, val_images, val_labels.numpy(), threshold)
+
+    tuning_rows, seed_rows = [], []
+    for variant in STUDENT_VARIANTS:
+        variant_tuning = []
+        for learning_rate in config.LEARNING_RATE_GRIDS["student_cnn"]:
+            for weight_decay in config.WEIGHT_DECAY_GRID:
+                _, _, seconds, metrics = train_one(variant, learning_rate, weight_decay, seed=0)
+                variant_tuning.append({"model": variant, "learning_rate": learning_rate, "weight_decay": weight_decay,
+                                       "seed": 0, **summary_row(metrics), "train_seconds": round(seconds, 1)})
+                print(f"tune {variant} lr {learning_rate} wd {weight_decay}: macro-F1 {metrics['macro_f1']:.4f} "
+                      f"acc {metrics['accuracy']:.4f} shirt recall {metrics['rare_recall']:.4f} ({seconds:.0f} s)",
+                      flush=True)
+        best = max(variant_tuning, key=lambda row: row["macro_f1"])
+        print(f"chosen for {variant}: lr {best['learning_rate']} wd {best['weight_decay']}", flush=True)
+        tuning_rows += variant_tuning
+        for seed in config.SEEDS:
+            model, history, seconds, metrics = train_one(variant, best["learning_rate"], best["weight_decay"], seed)
+            path = os.path.join(config.MODELS_DIR, f"{variant}_seed{seed}.pt")
+            torch.save(model.state_dict(), path)
+            seed_rows.append({"model": variant, "seed": seed, "learning_rate": best["learning_rate"],
+                              "weight_decay": best["weight_decay"], **summary_row(metrics),
+                              "agreement_with_teacher": round(float((metrics["predictions"] == teacher_val_prediction)
+                                                                    .mean()), 4),
+                              "final_train_loss": round(history[-1]["train_loss"], 4),
+                              "final_train_accuracy": round(history[-1]["train_accuracy"], 4),
+                              "train_seconds": round(seconds, 1), "parameters": count_parameters(model),
+                              "size_mb": round(os.path.getsize(path) / 1e6, 4)})
+            print(f"seed {seed} {variant}: acc {metrics['accuracy']:.4f} macro-F1 {metrics['macro_f1']:.4f} "
+                  f"shirt recall {metrics['rare_recall']:.4f} agreement with teacher "
+                  f"{seed_rows[-1]['agreement_with_teacher']:.4f} train acc {history[-1]['train_accuracy']:.4f} "
+                  f"({seconds:.0f} s)", flush=True)
+    save_table(tuning_rows, "distillation_tuning", folder=config.RESULTS_DIR)
+    save_table(seed_rows, "distillation", folder=config.RESULTS_DIR)
+    return seed_rows
+
+
 PIECES = {"data": run_data,
+          "distill": run_distillation,
           "decide": run_decision_layer,
           "decide_gaming": run_decision_gaming,
           "generator": run_generator,

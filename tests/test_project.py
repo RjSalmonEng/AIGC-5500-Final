@@ -211,3 +211,25 @@ def test_confidence_rule_oracle_and_summary_on_a_hand_made_case():
     assert summary["shirt_recall_deferred_correct"] == 1.0          # the deferred shirt counts as tagged by a person
     assert summary["answered_accuracy"] == 0.5 and summary["defer_rate"] == pytest.approx(1 / 3, abs=1e-3)
     assert summary["expected_ms_per_input"] == pytest.approx(1.0 + 10.0 / 3, abs=1e-3)
+
+
+# ---- Piece 5: distillation ----
+
+def test_distillation_loss_matches_hand_calculation():
+    from src.compress import distillation_loss
+    student = torch.tensor([[2.0, 0.0, -1.0], [0.5, 0.5, 0.0]])
+    teacher = torch.tensor([[1.0, 1.0, 0.0], [0.0, 2.0, 0.0]])
+    labels = torch.tensor([0, 1])
+    teacher_p = torch.softmax(teacher, 1)
+    kl_by_hand = (teacher_p * (teacher_p.log() - torch.log_softmax(student, 1))).sum(1).mean()
+    assert distillation_loss(student, teacher, labels, temperature=1.0, alpha=1.0).item() == pytest.approx(kl_by_hand.item(), abs=1e-6)
+    cross_entropy = torch.nn.functional.cross_entropy(student, labels)
+    assert distillation_loss(student, teacher, labels, temperature=4.0, alpha=0.0).item() == pytest.approx(cross_entropy.item(), abs=1e-6)
+    teacher_p4, student_log_p4 = torch.softmax(teacher / 4, 1), torch.log_softmax(student / 4, 1)
+    mixed = 0.7 * 16 * (teacher_p4 * (teacher_p4.log() - student_log_p4)).sum(1).mean() + 0.3 * cross_entropy
+    assert distillation_loss(student, teacher, labels).item() == pytest.approx(mixed.item(), abs=1e-6)
+
+
+def test_student_is_about_a_quarter_of_small_cnn():
+    from src.models import StudentCNN, SmallCNN, count_parameters
+    assert count_parameters(StudentCNN()) == 117626 and count_parameters(SmallCNN()) == 468202

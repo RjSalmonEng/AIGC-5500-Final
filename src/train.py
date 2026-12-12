@@ -29,11 +29,12 @@ def warmup_cosine(step, total_steps, warmup_fraction=config.WARMUP_FRACTION):
 
 def train_classifier(model, train_images, train_labels, learning_rate, weight_decay, epochs, seed,
                      input_transform=None, param_groups=None, distill_teacher_logits=None, distill_loss=None,
-                     sample_weights=None, train_mode_fn=None, verbose=False):
+                     sample_weights=None, train_mode_fn=None, verbose=False, augment=True):
     """Train in place with AdamW, batch 64, 5% warm-up then cosine, crop-and-flip augmentation.
     param_groups: optional list of {"params", "lr"} (layer-wise rates); their lr are scaled by the schedule.
     distill_teacher_logits / distill_loss: for the distillation student of piece 5.
     train_mode_fn: optional function(model) that sets train/eval per submodule (head-only keeps BN in eval).
+    augment=False switches off crop-and-flip (the two distillation students, so they see identical inputs).
     Returns (model, history list of per-epoch dicts, wall-clock seconds)."""
     set_seed(seed)
     torch.set_num_threads(config.TRAIN_THREADS)
@@ -56,7 +57,8 @@ def train_classifier(model, train_images, train_labels, learning_rate, weight_de
         epoch_loss, epoch_correct = 0.0, 0
         for batch_start in range(0, num_examples, config.BATCH_SIZE):
             batch_index = order[batch_start:batch_start + config.BATCH_SIZE]
-            batch_images = augment_batch(train_images[batch_index], generator=batch_generator)
+            batch_images = (augment_batch(train_images[batch_index], generator=batch_generator) if augment
+                            else train_images[batch_index])
             batch_labels = train_labels[batch_index]
             model_input = input_transform(batch_images) if input_transform else batch_images
             for group in optimizer.param_groups:

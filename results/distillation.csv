@@ -1,0 +1,7 @@
+accuracy,agreement_with_teacher,final_train_accuracy,final_train_loss,learning_rate,low_contrast_accuracy,macro_f1,model,other_accuracy,parameters,rare_precision,rare_recall,seed,size_mb,train_seconds,weight_decay
+0.8745,0.888,0.9672,0.0918,0.003,0.8641,0.8647,student_label_only,0.8772,117626,0.8235,0.35,0,0.4823,26.8,0.0
+0.879,0.8915,0.9758,0.0801,0.003,0.8859,0.8709,student_label_only,0.8772,117626,0.8462,0.385,1,0.4823,27.5,0.0
+0.878,0.8865,0.973,0.0813,0.003,0.8762,0.869,student_label_only,0.8785,117626,0.8222,0.37,2,0.4823,31.9,0.0
+0.8835,0.8995,0.9448,0.7544,0.01,0.8786,0.8721,student_distilled,0.8848,117626,0.8889,0.32,0,0.4822,29.8,0.0
+0.881,0.9045,0.9389,0.7513,0.01,0.8714,0.8701,student_distilled,0.8835,117626,0.8784,0.325,1,0.4822,30.3,0.0
+0.878,0.898,0.9448,0.7617,0.01,0.8665,0.867,student_distilled,0.881,117626,0.8767,0.32,2,0.4822,29.7,0.0
