@@ -121,7 +121,18 @@ What would change it: a larger time or size budget (ResNet-18 full fine-tuning i
 
 ## Results summary
 
-<Filled in after the test split is used once.>
+The test split was used once, on December 13, after the recommendation above was committed (`results/test_once.csv`), for every shortlisted candidate and seed with the temperature and Shirt bias already fitted on holdout. Time and size do not depend on the split and are as in the table above.
+
+| On test (2,000 images, 200 shirts, 20% low-contrast) | Accuracy | Shirt recall | Shirt precision | ECE | Low-contrast gap, points |
+|---|---|---|---|---|---|
+| **Distilled student, seed 0 (the recommendation)** | **0.890** | **0.675** | **0.614** | **0.025** | **1.1** |
+| Distilled student, seeds 1 and 2 | 0.896, 0.893 | 0.650, 0.645 | 0.684, 0.645 | 0.021, 0.025 | -0.8, 1.2 |
+| Distilled student int8, three settings, three seeds | 0.890 to 0.896 | 0.645 to 0.680 | 0.614 to 0.684 | 0.021 to 0.028 | -0.9 to 1.5 |
+| SmallCNN and its int8 versions | 0.870 to 0.882 | 0.655 to 0.715 | 0.549 to 0.611 | 0.028 to 0.044 | 0.2 to 2.6 |
+| Label-only student | 0.882 to 0.888 | 0.605 to 0.670 | 0.623 to 0.680 | 0.021 to 0.024 | -0.7 to 0.4 |
+| ResNet-18 full fine-tuning (fails time and size) | 0.903 to 0.906 | 0.700 to 0.705 | 0.722 to 0.766 | 0.012 to 0.018 | -1.7 to -0.5 |
+
+The recommended model passes every line on test as it did on validation, and for every candidate and seed test is within 2 points of validation on accuracy and within 5.5 points on shirt recall (11 shirts of 200). Two things changed from validation. The label-only student, which failed on validation because seed 2 found 0.595 of shirts, finds 0.605 to 0.670 on test; on 200 shirts one shirt is half a point, so that line sits inside the noise for it. And the SmallCNN without BatchNorm, which failed on validation on ECE (0.053), passes ECE on two of three test seeds and fails on seed 2 (0.050). Neither changes the recommendation, which was fixed before test was opened.
 
 ## Video presentation
 

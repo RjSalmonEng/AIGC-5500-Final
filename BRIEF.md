@@ -52,4 +52,18 @@ Sellers listing second-hand clothes, and the marketplace's moderation team. A Sh
 
 ## Results against the budget (added at the end)
 
-<Paste the final table from the notebook.>
+Measured on December 13. Time from the slower of two timing sessions on the laptop above (one thread, batch 1); data lines with the temperature and Shirt bias fitted on holdout; a line passes only if all three seeds pass it on validation. Full tables in `results/candidates_vs_budget.csv` and `results/test_once.csv`.
+
+| Candidate | Median / p95 ms | Size MB | Shirt recall, val (3 seeds) | ECE, val (max) | Low-contrast gap, val (points) | Passes on val |
+|---|---|---|---|---|---|---|
+| Softmax regression | 0.017 / 0.025 | 0.03 | 0.635 to 0.69 | 0.041 | 16.7 to 17.5 | no |
+| SmallCNN | 1.32 / 1.59 | 1.89 | 0.66 to 0.715 | 0.037 | 0.5 to 1.8 | yes |
+| SmallCNN without BatchNorm | 1.03 / 1.39 | 1.88 | 0.66 to 0.685 | 0.053 | 2.9 to 4.7 | no |
+| ResNet-18 head only, LoRA, random init | 8.52 to 9.35 / 9.15 to 11.04 | 44.8 | 0.29 to 0.47 | not fitted | 0.5 to 1.4 | no |
+| ResNet-18 full fine-tuning | 9.51 / 10.61 | 44.8 | 0.695 to 0.725 | 0.016 | -1.6 to 0.1 | no |
+| Distilled student (recommended) | 0.62 / 0.79 | 0.48 | 0.645 to 0.705 | 0.027 | 0.5 to 1.3 | yes |
+| Label-only student | 0.63 / 0.78 | 0.48 | 0.595 to 0.665 | 0.026 | -1.0 to 0.8 | no |
+| SmallCNN int8, three settings | 0.89 to 1.40 / 1.05 to 1.60 | 0.48 to 0.68 | 0.66 to 0.73 | 0.039 | 0.2 to 2.0 | yes |
+| Distilled student int8, three settings | 0.66 to 0.75 / 0.78 to 1.16 | 0.13 to 0.18 | 0.64 to 0.705 | 0.026 | 0.1 to 1.3 | yes |
+
+Recommended: the distilled student, seed 0, float32, temperature 1.54 and Shirt bias 1.5 from holdout. On test, used once: accuracy 0.890, shirt recall 0.675, shirt precision 0.614, ECE 0.025, low-contrast gap 1.1 points.

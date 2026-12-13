@@ -1170,7 +1170,58 @@ def run_candidates_vs_budget():
     return rows
 
 
+RECOMMENDED = ("student_distilled", 0)      # named in the README before the test split was opened
+
+
+def run_test_once():
+    """The test split, used once: every shortlisted candidate and seed with the temperature and Shirt bias already
+    fitted on holdout (read from results/mitigation.json, not refitted), against the four budget lines measured on
+    data. Refuses to run a second time, so the committed results/test_once.* are the only look at test."""
+    import json
+    import os
+    from src import trust
+    from src.data import low_contrast_mask
+    from src.utils import ece
+    out_path = os.path.join(config.RESULTS_DIR, "test_once.json")
+    if os.path.exists(out_path):
+        raise SystemExit(f"{out_path} exists: the test split has been used. Read the saved results instead.")
+    settings = {(r["candidate"], r["seed"]): r for r in json.load(open(os.path.join(config.RESULTS_DIR, "mitigation.json")))}
+    tensors, threshold = load_project_tensors()
+    test_images, test_labels = tensors["test"]
+    labels = test_labels.numpy()
+    low_contrast = low_contrast_mask(test_images, threshold)
+    rows = []
+    for name in trust_shortlist():
+        for seed in config.SEEDS:
+            setting = settings[(name, seed)]
+            probs = trust.probabilities(candidate_logits(name, seed, test_images), setting["temperature"],
+                                        setting["shirt_bias"] or 0.0)
+            predictions = probs.argmax(1)
+            correct = predictions == labels
+            predicted_shirt = predictions == config.RARE_CLASS
+            row = {"candidate": name, "seed": seed, "recommended": (name, seed) == RECOMMENDED,
+                   "temperature": setting["temperature"], "shirt_bias": setting["shirt_bias"],
+                   "accuracy": round(float(correct.mean()), 4),
+                   "shirt_recall": round(float(correct[labels == config.RARE_CLASS].mean()), 4),
+                   "shirt_precision": round(float((labels[predicted_shirt] == config.RARE_CLASS).mean()), 4),
+                   "ece": round(ece(probs, labels), 4),
+                   "low_contrast_images": int(low_contrast.sum()),
+                   "low_contrast_accuracy": round(float(correct[low_contrast].mean()), 4),
+                   "other_accuracy": round(float(correct[~low_contrast].mean()), 4)}
+            row["low_contrast_gap_points"] = round(100 * (row["other_accuracy"] - row["low_contrast_accuracy"]), 2)
+            row["passes_data_lines"] = (row["shirt_recall"] >= BUDGET["shirt_recall"] and row["ece"] <= BUDGET["ece"]
+                                        and row["low_contrast_gap_points"] <= BUDGET["low_contrast_gap_points"])
+            rows.append(row)
+            print(f"{name:45s} seed {seed}: acc {row['accuracy']} shirt recall {row['shirt_recall']} precision "
+                  f"{row['shirt_precision']} ECE {row['ece']} gap {row['low_contrast_gap_points']} "
+                  f"{'pass' if row['passes_data_lines'] else 'FAIL'}{'  <- recommended' if row['recommended'] else ''}",
+                  flush=True)
+    save_table(rows, "test_once", folder=config.RESULTS_DIR)
+    return rows
+
+
 PIECES = {"data": run_data,
+          "test_once": run_test_once,
           "candidates_vs_budget": run_candidates_vs_budget,
           "calibration_robustness": run_calibration_robustness,
           "explanation_slices": run_explanation_slices,
