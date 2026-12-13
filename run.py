@@ -1116,7 +1116,62 @@ def run_mitigation():
     return rows
 
 
+BUDGET = {"median_ms": 2.0, "p95_ms": 5.0, "size_mb": 4.0, "shirt_recall": 0.60, "ece": 0.05, "low_contrast_gap_points": 5.0}
+
+
+def run_candidates_vs_budget():
+    """Every candidate against the five budget lines on validation, every seed, with its final settings (temperature
+    and Shirt bias from holdout where it was shortlisted). A line passes only if every seed passes it."""
+    import json
+    import os
+    cost = {row["candidate"]: row for row in json.load(open(os.path.join(config.RESULTS_DIR, "cost.json")))}
+    mitigation = json.load(open(os.path.join(config.RESULTS_DIR, "mitigation.json")))
+    seeds_of = {}
+    for row in mitigation:
+        seeds_of.setdefault(row["candidate"], []).append(row)
+    rows = []
+    for name, cost_row in cost.items():
+        median = max(cost_row["median_ms_batch1_session1"], cost_row["median_ms_batch1_session2"])
+        p95 = max(cost_row["p95_ms_batch1_session1"], cost_row["p95_ms_batch1_session2"])
+        row = {"candidate": name, "median_ms": median, "p95_ms": p95, "size_mb": cost_row["size_mb"]}
+        if name in seeds_of:
+            per_seed = sorted(seeds_of[name], key=lambda r: r["seed"])
+            row.update({"settings": "temperature and Shirt bias fitted on holdout",
+                        "shirt_recall_per_seed": [r["after_shirt_recall"] for r in per_seed],
+                        "ece_per_seed": [r["after_ece"] for r in per_seed],
+                        "low_contrast_gap_per_seed": [r["after_low_contrast_gap_points"] for r in per_seed],
+                        "accuracy_per_seed": [r["after_accuracy"] for r in per_seed],
+                        "shirt_precision_per_seed": [r["after_shirt_precision"] for r in per_seed],
+                        "shirt_bias_per_seed": [r["shirt_bias"] for r in per_seed]})
+        else:
+            summary = validation_summary()[name]
+            row.update({"settings": "as trained; not shortlisted (fails time and size), so no temperature or bias",
+                        "shirt_recall_per_seed": [summary["rare_recall"]], "ece_per_seed": [None],
+                        "low_contrast_gap_per_seed": [round(100 * (summary["other_accuracy"] - summary["low_contrast_accuracy"]), 2)],
+                        "accuracy_per_seed": [summary["accuracy"]], "shirt_precision_per_seed": [None],
+                        "shirt_bias_per_seed": [None]})
+        row["pass_time"] = median <= BUDGET["median_ms"] and p95 <= BUDGET["p95_ms"]
+        row["pass_size"] = row["size_mb"] <= BUDGET["size_mb"]
+        row["pass_shirt_recall"] = all(v >= BUDGET["shirt_recall"] for v in row["shirt_recall_per_seed"])
+        row["pass_ece"] = all(v is not None and v <= BUDGET["ece"] for v in row["ece_per_seed"])
+        row["pass_low_contrast_gap"] = all(v <= BUDGET["low_contrast_gap_points"] for v in row["low_contrast_gap_per_seed"])
+        row["passes_all"] = all(row[k] for k in ("pass_time", "pass_size", "pass_shirt_recall", "pass_ece",
+                                                 "pass_low_contrast_gap"))
+        row["mean_accuracy"] = round(float(np.mean(row["accuracy_per_seed"])), 4)
+        row["min_shirt_recall"] = min(row["shirt_recall_per_seed"])
+        rows.append(row)
+        print(f"{name:45s} time {'ok' if row['pass_time'] else '--'} size {'ok' if row['pass_size'] else '--'} "
+              f"shirt {'ok' if row['pass_shirt_recall'] else '--'} {row['shirt_recall_per_seed']} "
+              f"ECE {'ok' if row['pass_ece'] else '--'} gap {'ok' if row['pass_low_contrast_gap'] else '--'} "
+              f"{row['low_contrast_gap_per_seed']} acc {row['mean_accuracy']} -> {'PASSES' if row['passes_all'] else 'fails'}",
+              flush=True)
+    table = [{k: (json.dumps(v) if isinstance(v, list) else v) for k, v in row.items()} for row in rows]
+    save_table(table, "candidates_vs_budget", folder=config.RESULTS_DIR)
+    return rows
+
+
 PIECES = {"data": run_data,
+          "candidates_vs_budget": run_candidates_vs_budget,
           "calibration_robustness": run_calibration_robustness,
           "explanation_slices": run_explanation_slices,
           "mitigation": run_mitigation,

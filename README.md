@@ -97,9 +97,31 @@ What I knew when I wrote this: the teacher, full-fine-tuned ResNet-18 seed 0, ha
 - **Size:** 0.48 MB for both, a quarter of SmallCNN and a hundredth of ResNet-18 (45 MB), well inside the 4 MB budget.
 - **Time:** 0.4 to 0.7 ms per input on one thread, faster than SmallCNN's 1.07 ms but not four times faster, because at batch 1 the fixed cost of each layer call is a large part of the time.
 
+## Recommendation (written on December 13 before the test split was used)
+
+Every candidate against the five budget lines on validation, times from the slower of the two timing sessions, with the settings it would ship with (the temperature and the Shirt bias, both fitted on holdout, for the twelve shortlisted candidates; the four ResNet-18 variants other than full fine-tuning were not shortlisted, because they fail time and size, so they appear as trained). A line passes only if all three seeds pass it. Full table: `results/candidates_vs_budget.csv`.
+
+| Candidate | Median / p95 ms, batch 1 | Size MB | Shirt recall (3 seeds) | ECE max | Low-contrast gap, points | Accuracy | Passes |
+|---|---|---|---|---|---|---|---|
+| softmax regression | 0.017 / 0.025 | 0.03 | 0.635, 0.68, 0.69 | 0.041 | 16.7 to 17.5 | 0.707 | no (gap) |
+| SmallCNN | 1.32 / 1.59 | 1.89 | 0.66, 0.665, 0.715 | 0.037 | 0.5 to 1.8 | 0.880 | yes |
+| SmallCNN without BatchNorm | 1.03 / 1.39 | 1.88 | 0.68, 0.685, 0.66 | 0.053 | 2.9 to 4.7 | 0.853 | no (ECE) |
+| ResNet-18 head only, LoRA, random init | 8.52 to 9.35 / 9.15 to 11.04 | 44.8 | 0.29 to 0.47 (mean, no bias) | not fitted | 0.5 to 1.4 | 0.839 to 0.881 | no (time, size, shirts) |
+| ResNet-18 full fine-tuning | 9.51 / 10.61 | 44.8 | 0.725, 0.705, 0.695 | 0.016 | -1.6 to 0.1 | 0.901 | no (time, size) |
+| **Distilled student** | **0.62 / 0.79** | **0.48** | **0.705, 0.645, 0.68** | **0.027** | **0.5 to 1.3** | **0.892** | **yes** |
+| Label-only student | 0.63 / 0.78 | 0.48 | 0.625, 0.665, 0.595 | 0.026 | -1.0 to 0.8 | 0.887 | no (shirts, seed 2) |
+| SmallCNN int8, three settings | 0.89 to 1.40 / 1.05 to 1.60 | 0.48 to 0.68 | 0.66 to 0.73 | 0.039 | 0.2 to 2.0 | 0.877 to 0.880 | yes |
+| Distilled student int8, three settings | 0.66 to 0.75 / 0.78 to 1.16 | 0.13 to 0.18 | 0.64 to 0.705 | 0.026 | 0.1 to 1.3 | 0.889 to 0.891 | yes |
+
+Eight candidates pass all five lines. I recommend the **distilled student in float32, with temperature 1.51 to 1.54 and a Shirt bias of 1.25 to 1.5 (both from holdout)**. Among the eight it has the highest validation accuracy (0.892, against 0.877 to 0.891), it is the second smallest family (0.48 MB) and the fastest of the eight (0.62 ms median in the slower timing session, under a third of the budget), and its lowest shirt recall over the seeds, 0.645, is the same as or above the int8 versions of itself (0.64 to 0.655). Int8 would cut the file to 0.13 MB but saves no time here and the 4 MB budget gives no reason to take the extra conversion step. The weights I would ship are seed 0, named here before the test split is opened; the test reports all three seeds.
+
+What the recommendation costs, which the client has to accept: the Shirt bias is what gets shirts over the line. Without it the student finds 0.32 of shirts. With it the student finds 0.645 to 0.705, but shirt precision falls from 0.88 to 0.62 to 0.65, so about one in three listings it tags Shirt is something else, and recall on T-shirt falls from 0.94 to 0.97 to 0.78 to 0.83 (Pullover and Coat lose 2 to 5 points). The margin on shirts is small: seed 1 is 4.5 points over the line on 200 validation shirts, about one standard error. The student also loses more than ResNet-18 when contrast is cut hard (0.36 accuracy at contrast 0.3 against 0.81), which matters because low-contrast photos are the second group: the gap on ordinary low-contrast validation images is under 1.5 points, but darker or washed-out photos than the ones in Fashion-MNIST would hurt it.
+
+What would change it: a larger time or size budget (ResNet-18 full fine-tuning is the most accurate model, 0.901, and finds shirts without much bias, but is 4.8 times over the time budget and 11 times over the size budget), or a client who puts a lower value on shirt recall than on shirt precision, in which case the bias should be smaller and no candidate would meet 0.60.
+
 ## Results summary
 
-<A short table of the candidates against the budget from BRIEF.md. The full tables are in results/.>
+<Filled in after the test split is used once.>
 
 ## Video presentation
 
