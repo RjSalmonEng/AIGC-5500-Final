@@ -10,6 +10,7 @@ The photo-intake tool of a second-hand clothing marketplace. A seller uploads a 
 
 - **Choosing a category without a person.** About one in three items this model tags Shirt is something else (shirt precision 0.61 on test), mostly T-shirts, pullovers and coats. That cost was accepted to find two thirds of the shirts. A listing pipeline with no seller check would put those items in the wrong search results.
 - **Real photos of clothes.** The model was trained and tested only on Fashion-MNIST: 28 by 28 grayscale images, one garment, centred, on a black background. A phone photo of a shirt on a bed is a different kind of input, and nothing here measures how the model does on one.
+- **Anything about the people selling or wearing the clothes.** The data has no personal attributes, and the model must not be used to infer any.
 - **Very dark, washed-out or noisy photos.** Accuracy falls from 0.88 to 0.36 when contrast is cut to 30%, and to 0.30 with strong noise (below).
 
 ## Data
@@ -80,6 +81,7 @@ A shift (rotation up to 15 degrees plus up to 2 pixels of translation) gives 0.7
   - **What it cost:** shirt precision fell from 0.88 to 0.61 to 0.65. T-shirt recall fell from 0.94 to 0.97 to 0.78 to 0.83, and Pullover and Coat lost 2 to 5 points. ECE rose by about 0.01.
   - Accuracy rose by about a point, because there are more shirts to win back than other items to lose.
 - **Low contrast.** The gap on ordinary low-contrast images is small (0.5 to 1.5 points), but shirt recall on low-contrast shirts before the bias is higher than on the rest (0.46 to 0.48 against 0.32 overall). The real weakness is stronger contrast loss than Fashion-MNIST contains (above). I did not try to fix it. Contrast augmentation in training is the obvious next step.
+- **The decision layer is not part of this model.** The REINFORCE policy of piece 4 earned more reward than a confidence rule (0.807 to 0.814 against 0.756) by deferring 29 to 31% of all listings, every predicted Shirt among them, and almost never calling ResNet-18. It learned the reward, not the job, so it is not recommended with this model.
 - **Margin.** Seed 1's 0.645 shirt recall on validation is 4.5 points above the line, about one standard error on 200 shirts. The line could be missed on a new sample of shirts.
 
 ## What we do not know

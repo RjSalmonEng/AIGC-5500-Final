@@ -1,14 +1,17 @@
-# <Project title>
+# AIGC 5500 Final Project: Deployable Fashion-MNIST Garment Tagger
 
-<One sentence: the task, and the question the client asked.>
+A deployable 10-class garment classifier for a resale marketplace's laptop photo-intake tool, evaluated end-to-end against a fixed latency, size, rare-class recall, calibration, and slice-fairness budget.
 
 ## The question and the recommendation
 
-<Two or three sentences: what the client needs, what you recommend (a named model, or "do not ship"), and the one reason that most decides it. Fill this in last.>
+The client needs a garment classifier that runs on an ordinary laptop CPU (≤ 2.0 ms median, ≤ 5.0 ms p95, ≤ 4.0 MB on disk) while achieving ≥ 0.60 recall on the rare `Shirt` class, ≤ 0.05 ECE, and ≤ 5-point low-contrast accuracy gap. I recommend the **distilled student CNN** (117,626 parameters, 0.48 MB, 0.62 ms median per input on one thread) with a temperature and a Shirt logit bias fitted on holdout. It is one of eight candidates that pass all five budget lines on validation, the most accurate of them (0.892), and it passed every line again on the test split, used once (accuracy 0.890, shirt recall 0.675, ECE 0.025, low-contrast gap 1.1 points). What decides it is the Shirt bias: without it no small model finds more than 0.39 of shirts, and with it about one in three items tagged Shirt is something else, so a seller should confirm every tag.
 
 ## Data
 
-<Dataset, source, how to obtain it (a command or a link, because the data is not committed), the four split sizes, the rare group, the second group.>
+- **Dataset:** Fashion-MNIST (Xiao, Rasul & Vollgraf, 2017, MIT licence), automatically downloaded via `torchvision.datasets.FashionMNIST` when running `python run.py data` (data files are excluded from git via `.gitignore`).
+- **Four disjoint splits (split seed 2026):** `train` (3,930; 420/class except `Shirt` capped at 150 = 3.8%), `holdout` (1,500; 150/class), `val` (2,000; 200/class), `test` (2,000; 200/class). The official Fashion-MNIST train/test division is not used as such: the 70,000 images are pooled and the four splits drawn from the pool with `four_way_split`.
+- **Rare group:** Class 6 (`Shirt`, 3.8% of `train`).
+- **Second group:** Low-contrast images (per-image pixel std < `0.248092`, the 20th percentile of `train`; 412/2,000 images in `val`).
 
 ## How to run
 
@@ -142,13 +145,17 @@ The recommended model passes every line on test as it did on validation, and for
 
 | Piece | Owner | Account |
 |---|---|---|
-| 1. Data, baseline and training foundations | <name> | <GitHub username> |
-| 2. Adaptation of a pretrained model | <name> | <GitHub username> |
-| 3. Generated data | <name> | <GitHub username> |
-| 4. Decision layer | <name> | <GitHub username> |
-| 5. Compression and cost | <name> | <GitHub username> |
-| 6. Trust and the decision | <name> | <GitHub username> |
+| 1. Data, baseline and training foundations | Ranjay Salmon | `SalmonRanjay` |
+| 2. Adaptation of a pretrained model | Ranjay Salmon | `SalmonRanjay` |
+| 3. Generated data | Ranjay Salmon | `SalmonRanjay` |
+| 4. Decision layer | Ranjay Salmon | `SalmonRanjay` |
+| 5. Compression and cost | Ankit Yadav | `Yadavank02` |
+| 6. Trust and the decision | Ankit Yadav | `Yadavank02` |
 
 ## References and things we did not write
 
-<Every tutorial, repository, paper, checkpoint and AI assistant whose code or text you used, with what you used it for.>
+- **Fashion-MNIST dataset:** Xiao, H., Rasul, K., & Vollgraf, R. (2017). *Fashion-MNIST: a Novel Image Dataset for Benchmarking Machine Learning Algorithms*. arXiv:1708.07747 (MIT Licence).
+- **Pretrained checkpoint:** `torchvision.models.resnet18(weights=ResNet18_Weights.IMAGENET1K_V1)` (He et al., 2016, *Deep Residual Learning for Image Recognition*).
+- **Course starter plumbing:** `src/utils.py` and `tests/test_utils.py` from the AIGC 5500 Final Project starter repository.
+- **Knowledge Distillation:** Hinton, G., Vinyals, O., & Dean, J. (2015). *Distilling the Knowledge in a Neural Network*.
+- **Grad-CAM & Sanity Check:** Selvaraju et al. (2017), *Grad-CAM*; Adebayo et al. (2018), *Sanity Checks for Saliency Maps*.
