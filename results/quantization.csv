@@ -1,0 +1,25 @@
+accuracy,agreement_with_float,low_contrast_accuracy,macro_f1,model,other_accuracy,quantized_module_types,rare_precision,rare_recall,seed,setting
+0.87,1.0,0.8689,0.853,small_cnn,0.8703,,0.7818,0.215,0,float32
+0.8695,0.9985,0.8689,0.8528,small_cnn,0.8696,Linear; LinearPackedParams,0.7857,0.22,0,dynamic_int8
+0.864,0.987,0.8568,0.8439,small_cnn,0.8659,ConvReLU2d; LinearReLU; Dropout; Linear; LinearPackedParams,0.7609,0.175,0,static_int8_per_tensor
+0.864,0.9905,0.8568,0.844,small_cnn,0.8659,ConvReLU2d; LinearReLU; Dropout; Linear; LinearPackedParams,0.7609,0.175,0,static_int8_per_channel
+0.8785,1.0,0.8786,0.8668,small_cnn,0.8785,,0.8378,0.31,1,float32
+0.8775,0.998,0.8738,0.8656,small_cnn,0.8785,Linear; LinearPackedParams,0.8243,0.305,1,dynamic_int8
+0.871,0.9895,0.8617,0.8566,small_cnn,0.8734,ConvReLU2d; LinearReLU; Dropout; Linear; LinearPackedParams,0.8125,0.26,1,static_int8_per_tensor
+0.8725,0.991,0.8641,0.859,small_cnn,0.8747,ConvReLU2d; LinearReLU; Dropout; Linear; LinearPackedParams,0.8209,0.275,1,static_int8_per_channel
+0.875,1.0,0.8689,0.8615,small_cnn,0.8766,,0.8333,0.275,2,float32
+0.874,0.9985,0.8665,0.8603,small_cnn,0.8759,Linear; LinearPackedParams,0.8308,0.27,2,dynamic_int8
+0.8685,0.9835,0.8689,0.8508,small_cnn,0.8684,ConvReLU2d; LinearReLU; Dropout; Linear; LinearPackedParams,0.875,0.21,2,static_int8_per_tensor
+0.8675,0.9825,0.8665,0.8501,small_cnn,0.8678,ConvReLU2d; LinearReLU; Dropout; Linear; LinearPackedParams,0.86,0.215,2,static_int8_per_channel
+0.8835,1.0,0.8786,0.8721,student_distilled,0.8848,,0.8889,0.32,0,float32
+0.8825,0.997,0.8786,0.8709,student_distilled,0.8835,Linear; LinearPackedParams,0.875,0.315,0,dynamic_int8
+0.881,0.995,0.8762,0.8688,student_distilled,0.8822,ConvReLU2d; LinearReLU; Dropout; Linear; LinearPackedParams,0.8841,0.305,0,static_int8_per_tensor
+0.881,0.995,0.8762,0.8688,student_distilled,0.8822,ConvReLU2d; LinearReLU; Dropout; Linear; LinearPackedParams,0.8841,0.305,0,static_int8_per_channel
+0.881,1.0,0.8714,0.8701,student_distilled,0.8835,,0.8784,0.325,1,float32
+0.881,1.0,0.8714,0.8701,student_distilled,0.8835,Linear; LinearPackedParams,0.8784,0.325,1,dynamic_int8
+0.8805,0.9925,0.8641,0.8684,student_distilled,0.8848,ConvReLU2d; LinearReLU; Dropout; Linear; LinearPackedParams,0.8841,0.305,1,static_int8_per_tensor
+0.879,0.991,0.8689,0.8663,student_distilled,0.8816,ConvReLU2d; LinearReLU; Dropout; Linear; LinearPackedParams,0.9077,0.295,1,static_int8_per_channel
+0.878,1.0,0.8665,0.867,student_distilled,0.881,,0.8767,0.32,2,float32
+0.878,1.0,0.8665,0.867,student_distilled,0.881,Linear; LinearPackedParams,0.8767,0.32,2,dynamic_int8
+0.8765,0.995,0.8665,0.8649,student_distilled,0.8791,ConvReLU2d; LinearReLU; Dropout; Linear; LinearPackedParams,0.8857,0.31,2,static_int8_per_tensor
+0.8775,0.9945,0.8689,0.8661,student_distilled,0.8797,ConvReLU2d; LinearReLU; Dropout; Linear; LinearPackedParams,0.9,0.315,2,static_int8_per_channel

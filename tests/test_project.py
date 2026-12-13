@@ -233,3 +233,14 @@ def test_distillation_loss_matches_hand_calculation():
 def test_student_is_about_a_quarter_of_small_cnn():
     from src.models import StudentCNN, SmallCNN, count_parameters
     assert count_parameters(StudentCNN()) == 117626 and count_parameters(SmallCNN()) == 468202
+
+
+def test_quantized_models_contain_quantized_modules():
+    from src.compress import quantize, quantized_module_types, QUANTIZATION_SETTINGS
+    from src.models import StudentCNN
+    torch.manual_seed(0)
+    model, calibration = StudentCNN().eval(), torch.rand(64, 1, 28, 28)
+    for setting in QUANTIZATION_SETTINGS:
+        quantized = quantize(model, setting, calibration)
+        assert any("torch.ao.nn.quantized" in name for name in quantized_module_types(quantized)), setting
+        assert quantized(calibration[:2]).shape == (2, 10)

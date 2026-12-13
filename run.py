@@ -466,17 +466,6 @@ def run_generated_data():
     return rows
 
 
-class WithInputTransform(torch.nn.Module):
-    """A model with its input transform inside, so the timed call includes the resize and normalisation."""
-
-    def __init__(self, model, transform):
-        super().__init__()
-        self.model, self.transform = model, transform
-
-    def forward(self, images):
-        return self.model(self.transform(images) if self.transform else images)
-
-
 def build_decision_inputs():
     """Cheap (SmallCNN seed 0) and expensive (full-FT ResNet-18 seed 0) predictions on holdout and val, computed
     once and cached in models/decision_inputs.pt, plus each model's median one-thread time at batch 1."""
@@ -484,6 +473,7 @@ def build_decision_inputs():
     import torch
     from src.train import predict_logits
     from src.utils import time_model
+    from src.compress import WithInputTransform
     tensors, threshold = load_project_tensors()
     cheap, cheap_transform = load_classifier("small_cnn", seed=0)
     expensive, expensive_transform = load_classifier("resnet18_full_finetune", seed=0)
@@ -697,7 +687,195 @@ def run_distillation():
     return seed_rows
 
 
+FLOAT_CANDIDATES = ("softmax_regression", "small_cnn", "small_cnn_no_bn", "resnet18_head_only", "resnet18_lora",
+                    "resnet18_full_finetune", "resnet18_random_init", "student_distilled", "student_label_only")
+
+
+def better_student():
+    """The student with the higher mean validation macro-F1 (chosen on validation, as every choice is)."""
+    import json
+    import os
+    rows = json.load(open(os.path.join(config.RESULTS_DIR, "distillation.json")))
+    return max(STUDENT_VARIANTS, key=lambda v: np.mean([r["macro_f1"] for r in rows if r["model"] == v]))
+
+
+def load_any_classifier(name, seed):
+    """Any float candidate, in eval mode, with its input transform. LoRA is merged into plain convolutions."""
+    import os
+    from src.data import to_resnet_input
+    from src.models import StudentCNN, resnet18_for_fashion, apply_lora, merge_lora
+    path = os.path.join(config.MODELS_DIR, f"{name}_seed{seed}.pt")
+    if name == "resnet18_lora":
+        model = apply_lora(resnet18_for_fashion(pretrained=False), rank=8, alpha=16)
+        model.load_state_dict(torch.load(path))
+        return merge_lora(model).eval(), to_resnet_input
+    if name.startswith("student"):
+        model = StudentCNN()
+        model.load_state_dict(torch.load(path))
+        return model.eval(), None
+    return load_classifier(name, seed)
+
+
+def quantization_calibration_images():
+    tensors, _ = load_project_tensors()
+    return tensors["holdout"][0][torch.randperm(1500, generator=torch.Generator().manual_seed(0))[:512]]
+
+
+def cost_candidates(seed=0):
+    """name -> (timed model with its transform inside, float parent's parameter count, input shape)."""
+    from src.compress import WithInputTransform, quantize, QUANTIZATION_SETTINGS
+    from src.models import count_parameters
+    candidates = {}
+    for name in FLOAT_CANDIDATES:
+        model, transform = load_any_classifier(name, seed)
+        candidates[name] = (WithInputTransform(model, transform).eval(), count_parameters(model), (1, 1, 28, 28))
+    calibration = quantization_calibration_images()
+    for parent in ("small_cnn", better_student()):
+        float_model, _ = load_any_classifier(parent, seed)
+        for setting in QUANTIZATION_SETTINGS:
+            candidates[f"{parent}_{setting}"] = (WithInputTransform(quantize(float_model, setting, calibration)).eval(),
+                                                 count_parameters(float_model), (1, 1, 28, 28))
+    return candidates
+
+
+def run_cost_session(session):
+    """One timing session: every candidate at batch 1 and batch 32, one thread, 30 warm-up and 300 timed calls.
+    Session 2 runs in reverse order on the same weights (SHA-256 of each state dict is recorded)."""
+    import json
+    import os
+    import time
+    from src.compress import state_dict_sha256, saved_size_mb, hardware_string, peak_memory_mb_any
+    from src.utils import time_model
+    tensors, _ = load_project_tensors()
+    val_images = tensors["val"][0]
+    candidates = cost_candidates()
+    names = list(candidates) if session == 1 else list(reversed(candidates))
+    record = {"session": session, "started": time.strftime("%Y-%m-%d %H:%M:%S"), "hardware": hardware_string(),
+              "load_average_before": os.getloadavg(), "torch_threads_before": torch.get_num_threads(), "rows": []}
+    for name in names:
+        model, parameters, input_shape = candidates[name]
+        row = {"candidate": name, "sha256": state_dict_sha256(model), "parameters_of_float_model": parameters}
+        for batch in (1, 32):
+            timing = time_model(model, val_images[:batch], n_warm=config.TIMING_WARMUP, n_rep=config.TIMING_REPEATS,
+                                threads=config.TIMING_THREADS)
+            row[f"median_ms_batch{batch}"] = round(timing["median_ms"], 4)
+            row[f"p95_ms_batch{batch}"] = round(timing["p95_ms"], 4)
+        if session == 1:
+            row["size_mb"] = round(saved_size_mb(model, os.path.join(config.MODELS_DIR, "_size_probe.pt")), 4)
+            peak, method = peak_memory_mb_any(model, input_shape, os.path.join(config.MODELS_DIR, "_peak_probe.pt"))
+            row["peak_memory_mb"], row["peak_memory_method"] = round(peak, 1), method
+        record["rows"].append(row)
+        print(f"session {session} {name:45s} batch 1 median {row['median_ms_batch1']:.3f} ms p95 "
+              f"{row['p95_ms_batch1']:.3f} ms; batch 32 median {row['median_ms_batch32']:.2f} ms"
+              + (f"; {row['size_mb']} MB, peak {row['peak_memory_mb']} MB" if session == 1 else ""), flush=True)
+    record.update({"finished": time.strftime("%Y-%m-%d %H:%M:%S"), "load_average_after": os.getloadavg(),
+                   "torch_threads_after": torch.get_num_threads()})
+    os.makedirs(os.path.join(config.REPO_ROOT, "timing"), exist_ok=True)
+    json.dump(record, open(os.path.join(config.REPO_ROOT, "timing", f"session_{session}.json"), "w"), indent=2)
+    return record
+
+
+def run_quantization_accuracy():
+    """Validation metrics of every quantized model on seeds 0, 1, 2, next to its float parent."""
+    from src.compress import quantize, quantized_module_types, QUANTIZATION_SETTINGS
+    from src.train import evaluate_classifier, summary_row
+    tensors, threshold = load_project_tensors()
+    val_images, val_labels = tensors["val"]
+    calibration = quantization_calibration_images()
+    rows = []
+    for parent in ("small_cnn", better_student()):
+        for seed in config.SEEDS:
+            float_model, _ = load_any_classifier(parent, seed)
+            float_metrics = evaluate_classifier(float_model, val_images, val_labels.numpy(), threshold)
+            for setting in ("float32",) + QUANTIZATION_SETTINGS:
+                model = float_model if setting == "float32" else quantize(float_model, setting, calibration)
+                metrics = float_metrics if setting == "float32" else evaluate_classifier(
+                    model, val_images, val_labels.numpy(), threshold)
+                agreement = float((metrics["predictions"] == float_metrics["predictions"]).mean())
+                types = quantized_module_types(model)
+                if setting != "float32":
+                    assert types, f"{parent} {setting}: no quantized modules after conversion"
+                rows.append({"model": parent, "setting": setting, "seed": seed, **summary_row(metrics),
+                             "agreement_with_float": round(agreement, 4),
+                             "quantized_module_types": "; ".join(name.split(".")[-1] for name in types)})
+                print(f"{parent} {setting} seed {seed}: acc {metrics['accuracy']:.4f} shirt recall "
+                      f"{metrics['rare_recall']:.4f} agreement {agreement:.4f} [{rows[-1]['quantized_module_types']}]",
+                      flush=True)
+    save_table(rows, "quantization", folder=config.RESULTS_DIR)
+    return rows
+
+
+def validation_summary():
+    """Mean validation metrics per candidate over seeds 0, 1, 2, from the committed tables."""
+    import json
+    import os
+    summary = {}
+    sources = [("foundations", "model", None), ("adaptation", "model", None), ("distillation", "model", None)]
+    for table, key, _ in sources:
+        for row in json.load(open(os.path.join(config.RESULTS_DIR, f"{table}.json"))):
+            summary.setdefault(row[key], []).append(row)
+    for row in json.load(open(os.path.join(config.RESULTS_DIR, "quantization.json"))):
+        if row["setting"] != "float32":
+            summary.setdefault(f"{row['model']}_{row['setting']}", []).append(row)
+    return {name: {metric: round(float(np.mean([r[metric] for r in rows])), 4)
+                   for metric in ("accuracy", "macro_f1", "rare_recall", "low_contrast_accuracy", "other_accuracy")}
+            | {"seeds": len(rows)} for name, rows in summary.items()}
+
+
+def run_cost_table():
+    """results/cost.csv from the two timing sessions and the validation tables, and the accuracy-latency figure."""
+    import json
+    import os
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    sessions = [json.load(open(os.path.join(config.REPO_ROOT, "timing", f"session_{n}.json"))) for n in (1, 2)]
+    second = {row["candidate"]: row for row in sessions[1]["rows"]}
+    accuracy = validation_summary()
+    rows = []
+    for row in sessions[0]["rows"]:
+        other = second[row["candidate"]]
+        assert other["sha256"] == row["sha256"], f"{row['candidate']}: weights differ between sessions"
+        rows.append({"candidate": row["candidate"], "parameters_of_float_model": row["parameters_of_float_model"],
+                     "size_mb": row["size_mb"], "peak_memory_mb": row["peak_memory_mb"],
+                     "peak_memory_method": row["peak_memory_method"],
+                     "median_ms_batch1_session1": row["median_ms_batch1"], "median_ms_batch1_session2": other["median_ms_batch1"],
+                     "p95_ms_batch1_session1": row["p95_ms_batch1"], "p95_ms_batch1_session2": other["p95_ms_batch1"],
+                     "median_ms_batch32_session1": row["median_ms_batch32"],
+                     "median_ms_batch32_session2": other["median_ms_batch32"],
+                     **{f"val_{k}": v for k, v in accuracy[row["candidate"]].items()}})
+    save_table(rows, "cost", folder=config.RESULTS_DIR)
+    figure, axis = plt.subplots(figsize=(8, 5))
+    for row in rows:
+        latency = max(row["median_ms_batch1_session1"], row["median_ms_batch1_session2"])
+        marker = "s" if "int8" in row["candidate"] else ("^" if row["candidate"].startswith("resnet") else "o")
+        axis.scatter(latency, row["val_accuracy"], marker=marker, color="black" if marker != "s" else "gray")
+        if "int8" not in row["candidate"]:
+            axis.annotate(row["candidate"].replace("resnet18_", "r18 ").replace("student_", "student "),
+                          (latency, row["val_accuracy"]), fontsize=7, xytext=(4, -9 if "label" in row["candidate"]
+                                                                              else 3), textcoords="offset points")
+    from matplotlib.lines import Line2D
+    axis.legend(handles=[Line2D([], [], marker=m, color=c, linestyle="", label=l) for m, c, l in
+                         [("o", "black", "float, 28 by 28 models"), ("s", "gray", "int8 (SmallCNN and distilled student)"),
+                          ("^", "black", "ResNet-18, 64 by 64")]], loc="center left", fontsize=8)
+    axis.axvline(2.0, color="gray", linestyle="--")
+    axis.text(2.05, axis.get_ylim()[0] + 0.005, "budget: median 2.0 ms", fontsize=8, color="gray")
+    axis.set_xscale("log")
+    axis.set_xlabel("median ms per input, batch 1, one thread (slower of the two sessions, log scale)")
+    axis.set_ylabel("validation accuracy, mean of 3 seeds")
+    figure.tight_layout()
+    figure.savefig(os.path.join(config.FIGURES_DIR, "accuracy_vs_latency.png"), dpi=150)
+    for row in rows:
+        print(f"{row['candidate']:45s} {row['size_mb']:8.3f} MB  {row['median_ms_batch1_session1']:7.3f} / "
+              f"{row['median_ms_batch1_session2']:7.3f} ms  acc {row['val_accuracy']:.4f} shirt {row['val_rare_recall']:.4f}")
+    return rows
+
+
 PIECES = {"data": run_data,
+          "quantization_accuracy": run_quantization_accuracy,
+          "cost_session_1": lambda: run_cost_session(1),
+          "cost_session_2": lambda: run_cost_session(2),
+          "cost_table": run_cost_table,
           "distill": run_distillation,
           "decide": run_decision_layer,
           "decide_gaming": run_decision_gaming,

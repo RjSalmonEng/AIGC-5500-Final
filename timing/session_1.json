@@ -1,0 +1,200 @@
+{
+  "session": 1,
+  "started": "2026-12-13 14:30:30",
+  "hardware": "Intel(R) Core(TM) i9-9980HK CPU @ 2.40GHz; macOS-26.7.3-x86_64-i386-64bit; Python 3.12.13; torch 2.2.2",
+  "load_average_before": [
+    6.01953125,
+    3.27392578125,
+    2.466796875
+  ],
+  "torch_threads_before": 8,
+  "rows": [
+    {
+      "candidate": "softmax_regression",
+      "sha256": "9e76da14ca38aa01a98e8ba25f247da000bd55472de9443b0e4a89dbcb63430c",
+      "parameters_of_float_model": 7850,
+      "median_ms_batch1": 0.0158,
+      "p95_ms_batch1": 0.0254,
+      "median_ms_batch32": 0.0361,
+      "p95_ms_batch32": 0.0408,
+      "size_mb": 0.0329,
+      "peak_memory_mb": 1.7,
+      "peak_memory_method": "torch.save"
+    },
+    {
+      "candidate": "small_cnn",
+      "sha256": "f6be22439e02d7e3eca660e2ffdbe9af9e10d4a0adb36e9feea27b3733fbf322",
+      "parameters_of_float_model": 468202,
+      "median_ms_batch1": 1.0302,
+      "p95_ms_batch1": 1.2676,
+      "median_ms_batch32": 19.2894,
+      "p95_ms_batch32": 23.2933,
+      "size_mb": 1.8851,
+      "peak_memory_mb": 6.4,
+      "peak_memory_method": "torch.save"
+    },
+    {
+      "candidate": "small_cnn_no_bn",
+      "sha256": "621afe4d3780cbeee9f943f726ab4a1588c0cfd8e62e147a948516da9c3f9f34",
+      "parameters_of_float_model": 467818,
+      "median_ms_batch1": 0.8969,
+      "p95_ms_batch1": 1.1657,
+      "median_ms_batch32": 16.071,
+      "p95_ms_batch32": 17.7371,
+      "size_mb": 1.8763,
+      "peak_memory_mb": 6.0,
+      "peak_memory_method": "torch.save"
+    },
+    {
+      "candidate": "resnet18_head_only",
+      "sha256": "4566be08251a1a4691a9388a41be0f536e2f2d67d481db843df5769577a81c97",
+      "parameters_of_float_model": 11181642,
+      "median_ms_batch1": 7.1368,
+      "p95_ms_batch1": 8.9175,
+      "median_ms_batch32": 162.0207,
+      "p95_ms_batch32": 172.7315,
+      "size_mb": 44.8053,
+      "peak_memory_mb": 107.1,
+      "peak_memory_method": "torch.save"
+    },
+    {
+      "candidate": "resnet18_lora",
+      "sha256": "54acfd6ff5fba684f40571f59f427b9afbfe0ac6547b5e27c3cb7f18ca19f3bb",
+      "parameters_of_float_model": 11181642,
+      "median_ms_batch1": 7.2003,
+      "p95_ms_batch1": 8.0347,
+      "median_ms_batch32": 165.427,
+      "p95_ms_batch32": 193.6939,
+      "size_mb": 44.8053,
+      "peak_memory_mb": 107.2,
+      "peak_memory_method": "torch.save"
+    },
+    {
+      "candidate": "resnet18_full_finetune",
+      "sha256": "8226866e9b176d566dca3e7cc7febcb4a05ee88300d23a64c58cb1a4aba34ac0",
+      "parameters_of_float_model": 11181642,
+      "median_ms_batch1": 7.1936,
+      "p95_ms_batch1": 8.2767,
+      "median_ms_batch32": 164.8831,
+      "p95_ms_batch32": 180.6441,
+      "size_mb": 44.8053,
+      "peak_memory_mb": 107.0,
+      "peak_memory_method": "torch.save"
+    },
+    {
+      "candidate": "resnet18_random_init",
+      "sha256": "8d4d04ff4db64e515524f0cadd6210f4083f5da2cd451eea5af6f52fab638ace",
+      "parameters_of_float_model": 11181642,
+      "median_ms_batch1": 7.1047,
+      "p95_ms_batch1": 7.8856,
+      "median_ms_batch32": 165.2672,
+      "p95_ms_batch32": 213.0149,
+      "size_mb": 44.8053,
+      "peak_memory_mb": 107.2,
+      "peak_memory_method": "torch.save"
+    },
+    {
+      "candidate": "student_distilled",
+      "sha256": "a55e8464c50b519a1abd3d868eb2f0b01c67ac38dba5bc79bf555836312081d6",
+      "parameters_of_float_model": 117626,
+      "median_ms_batch1": 0.5047,
+      "p95_ms_batch1": 0.7922,
+      "median_ms_batch32": 7.8323,
+      "p95_ms_batch32": 9.8359,
+      "size_mb": 0.4821,
+      "peak_memory_mb": 2.8,
+      "peak_memory_method": "torch.save"
+    },
+    {
+      "candidate": "student_label_only",
+      "sha256": "eb70a9d9530fbe785e9c1a412d7a4cac78b2c76c14609fd0393f99ebb9087360",
+      "parameters_of_float_model": 117626,
+      "median_ms_batch1": 0.4927,
+      "p95_ms_batch1": 0.6354,
+      "median_ms_batch32": 7.1504,
+      "p95_ms_batch32": 8.4302,
+      "size_mb": 0.4821,
+      "peak_memory_mb": 3.2,
+      "peak_memory_method": "torch.save"
+    },
+    {
+      "candidate": "small_cnn_dynamic_int8",
+      "sha256": "ae23300cae343aefc3b461bf2d7857a27ea4937f9605b31ae4d39db761880421",
+      "parameters_of_float_model": 468202,
+      "median_ms_batch1": 1.1198,
+      "p95_ms_batch1": 1.5005,
+      "median_ms_batch32": 19.098,
+      "p95_ms_batch32": 20.9217,
+      "size_mb": 0.6787,
+      "peak_memory_mb": 5.6,
+      "peak_memory_method": "torch.save"
+    },
+    {
+      "candidate": "small_cnn_static_int8_per_tensor",
+      "sha256": "ca685549e3e01bfcd2aac1fecadc3b67d08fa23ab63ef0ba9baa453e45336248",
+      "parameters_of_float_model": 468202,
+      "median_ms_batch1": 0.8432,
+      "p95_ms_batch1": 0.858,
+      "median_ms_batch32": 12.3356,
+      "p95_ms_batch32": 13.134,
+      "size_mb": 0.4783,
+      "peak_memory_mb": 9.8,
+      "peak_memory_method": "torch.jit.trace"
+    },
+    {
+      "candidate": "small_cnn_static_int8_per_channel",
+      "sha256": "701eb5971e115bf055bca7817c19dcc8b90f889611ef0ad821bb9d54b0bfc8cc",
+      "parameters_of_float_model": 468202,
+      "median_ms_batch1": 0.7432,
+      "p95_ms_batch1": 1.0254,
+      "median_ms_batch32": 11.6262,
+      "p95_ms_batch32": 12.3892,
+      "size_mb": 0.4868,
+      "peak_memory_mb": 10.2,
+      "peak_memory_method": "torch.jit.trace"
+    },
+    {
+      "candidate": "student_distilled_dynamic_int8",
+      "sha256": "7f9fc0ade0262ec309dc62a332a568ec72ae52d456bbbd1d45c1b0b9901b2fb7",
+      "parameters_of_float_model": 117626,
+      "median_ms_batch1": 0.582,
+      "p95_ms_batch1": 0.7276,
+      "median_ms_batch32": 7.0507,
+      "p95_ms_batch32": 8.1211,
+      "size_mb": 0.1807,
+      "peak_memory_mb": 4.0,
+      "peak_memory_method": "torch.save"
+    },
+    {
+      "candidate": "student_distilled_static_int8_per_tensor",
+      "sha256": "f668a886c27ad262d6529d578845fbd8e3e796819eb4e7e64f1dc0f69a70359e",
+      "parameters_of_float_model": 117626,
+      "median_ms_batch1": 0.5296,
+      "p95_ms_batch1": 0.646,
+      "median_ms_batch32": 5.3229,
+      "p95_ms_batch32": 5.9104,
+      "size_mb": 0.1275,
+      "peak_memory_mb": 9.1,
+      "peak_memory_method": "torch.jit.trace"
+    },
+    {
+      "candidate": "student_distilled_static_int8_per_channel",
+      "sha256": "ea2608d661fbca30fc074d4924be84fd66682e10713001ea604fbd34a36043a8",
+      "parameters_of_float_model": 117626,
+      "median_ms_batch1": 0.5812,
+      "p95_ms_batch1": 0.668,
+      "median_ms_batch32": 5.4875,
+      "p95_ms_batch32": 6.456,
+      "size_mb": 0.1334,
+      "peak_memory_mb": 9.1,
+      "peak_memory_method": "torch.jit.trace"
+    }
+  ],
+  "finished": "2026-12-13 14:35:35",
+  "load_average_after": [
+    2.1875,
+    2.39990234375,
+    2.2783203125
+  ],
+  "torch_threads_after": 8
+}
