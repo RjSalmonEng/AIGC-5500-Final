@@ -871,7 +871,124 @@ def run_cost_table():
     return rows
 
 
+def load_candidate(name, seed):
+    """Any candidate (float or quantized) in eval mode with its input transform."""
+    from src.compress import quantize, QUANTIZATION_SETTINGS
+    for setting in QUANTIZATION_SETTINGS:
+        if name.endswith("_" + setting):
+            parent = name[: -len(setting) - 1]
+            float_model, transform = load_any_classifier(parent, seed)
+            return quantize(float_model, setting, quantization_calibration_images()), transform
+    return load_any_classifier(name, seed)
+
+
+def candidate_logits(name, seed, images):
+    from src.train import predict_logits
+    model, transform = load_candidate(name, seed)
+    return predict_logits(model, images, transform)
+
+
+def trust_shortlist():
+    """Every candidate that meets the time (median 2.0 ms, p95 5.0 ms at batch 1, slower session) and size (4.0 MB)
+    budgets on the measured cost table, plus the full-FT ResNet-18 as the accuracy reference."""
+    import json
+    import os
+    cost_path = os.path.join(config.RESULTS_DIR, "cost.json")
+    if os.path.exists(cost_path):
+        rows = json.load(open(cost_path))
+        passing = [r["candidate"] for r in rows
+                   if max(r["median_ms_batch1_session1"], r["median_ms_batch1_session2"]) <= 2.0
+                   and max(r["p95_ms_batch1_session1"], r["p95_ms_batch1_session2"]) <= 5.0 and r["size_mb"] <= 4.0]
+    else:      # before timing session 2: session 1 alone (checked against both sessions once they exist)
+        rows = json.load(open(os.path.join(config.REPO_ROOT, "timing", "session_1.json")))["rows"]
+        passing = [r["candidate"] for r in rows
+                   if r["median_ms_batch1"] <= 2.0 and r["p95_ms_batch1"] <= 5.0 and r["size_mb"] <= 4.0]
+    return passing + ["resnet18_full_finetune"]
+
+
+def run_calibration_robustness():
+    """Temperature on holdout, ECE on validation before and after (every shortlisted candidate and seed); accuracy
+    and shirt recall under three corruptions at three severities and one shift (float candidates)."""
+    import os
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from src import trust
+    from src.train import metrics_from_probabilities
+    from src.utils import ece, reliability_points
+    from src.data import low_contrast_mask
+    tensors, threshold = load_project_tensors()
+    holdout_images, holdout_labels = tensors["holdout"]
+    val_images, val_labels = tensors["val"]
+    shortlist = trust_shortlist()
+    print("shortlist:", shortlist, flush=True)
+    calibration_rows, robustness_rows, reliability = [], [], {}
+    corrupted = trust.corrupted_sets(val_images, seed=0)
+    for name in shortlist:
+        for seed in config.SEEDS:
+            temperature = trust.fit_temperature(candidate_logits(name, seed, holdout_images), holdout_labels)
+            val_logits = candidate_logits(name, seed, val_images)
+            before, after = trust.probabilities(val_logits), trust.probabilities(val_logits, temperature)
+            nll_before = float(torch.nn.functional.cross_entropy(val_logits, val_labels))
+            nll_after = float(torch.nn.functional.cross_entropy(val_logits / temperature, val_labels))
+            calibration_rows.append({"candidate": name, "seed": seed, "temperature": round(temperature, 4),
+                                     "ece_before": round(ece(before, val_labels.numpy()), 4),
+                                     "ece_after": round(ece(after, val_labels.numpy()), 4),
+                                     "nll_before": round(nll_before, 4), "nll_after": round(nll_after, 4),
+                                     "accuracy": round(float((before.argmax(1) == val_labels.numpy()).mean()), 4)})
+            print(f"{name} seed {seed}: T {temperature:.3f} ECE {calibration_rows[-1]['ece_before']:.4f} -> "
+                  f"{calibration_rows[-1]['ece_after']:.4f}", flush=True)
+            if seed == 0:
+                reliability[name] = (reliability_points(before, val_labels.numpy()),
+                                     reliability_points(after, val_labels.numpy()))
+            if "int8" in name:
+                continue
+            model, transform = load_candidate(name, seed)
+            from src.train import predict_logits
+            for (corruption, severity), images in [(("clean", 0), val_images)] + list(corrupted.items()):
+                probs = torch.softmax(predict_logits(model, images, transform), 1).numpy()
+                metrics = metrics_from_probabilities(probs, val_labels.numpy(), low_contrast_mask(val_images, threshold))
+                robustness_rows.append({"candidate": name, "seed": seed, "corruption": corruption, "severity": severity,
+                                        "accuracy": round(metrics["accuracy"], 4),
+                                        "shirt_recall": round(metrics["rare_recall"], 4)})
+    save_table(calibration_rows, "calibration", folder=config.RESULTS_DIR)
+    save_table(robustness_rows, "robustness", folder=config.RESULTS_DIR)
+
+    shown = [n for n in reliability if "int8" not in n]
+    figure, axes = plt.subplots(1, len(shown), figsize=(3.2 * len(shown), 3.4), sharey=True)
+    for axis, name in zip(np.atleast_1d(axes), shown):
+        for points, style, label in [(reliability[name][0], "o--", "before"), (reliability[name][1], "s-", "after T")]:
+            if points:
+                axis.plot(*zip(*points), style, color="black" if label == "after T" else "gray", label=label, markersize=4)
+        axis.plot([0, 1], [0, 1], ":", color="lightgray")
+        axis.set_title(name.replace("resnet18_", "r18 "), fontsize=9)
+        axis.set_xlabel("confidence")
+    np.atleast_1d(axes)[0].set_ylabel("accuracy (validation, seed 0)")
+    np.atleast_1d(axes)[0].legend(fontsize=8)
+    figure.tight_layout()
+    figure.savefig(os.path.join(config.FIGURES_DIR, "reliability.png"), dpi=150)
+
+    figure, axes = plt.subplots(1, 3, figsize=(12, 3.8), sharey=True)
+    for axis, corruption in zip(axes, trust.CORRUPTIONS):
+        for name, marker in zip([n for n in shortlist if "int8" not in n], "osv^xD*"):
+            means = []
+            for severity in (0, 1, 2, 3):
+                key = "clean" if severity == 0 else corruption
+                means.append(np.mean([r["accuracy"] for r in robustness_rows if r["candidate"] == name
+                                      and r["corruption"] == key and r["severity"] == severity]))
+            axis.plot([0, 1, 2, 3], means, marker=marker, color="black", label=name.replace("resnet18_", "r18 "))
+        axis.set_title(corruption.replace("_", " "))
+        axis.set_xticks([0, 1, 2, 3])
+        axis.set_xlabel("severity (0 = clean)")
+    axes[0].set_ylabel("validation accuracy, mean of 3 seeds")
+    axes[-1].legend(fontsize=7)
+    figure.tight_layout()
+    figure.savefig(os.path.join(config.FIGURES_DIR, "robustness.png"), dpi=150)
+    return calibration_rows, robustness_rows
+
+
 PIECES = {"data": run_data,
+          "calibration_robustness": run_calibration_robustness,
           "quantization_accuracy": run_quantization_accuracy,
           "cost_session_1": lambda: run_cost_session(1),
           "cost_session_2": lambda: run_cost_session(2),

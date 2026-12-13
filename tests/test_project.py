@@ -244,3 +244,25 @@ def test_quantized_models_contain_quantized_modules():
         quantized = quantize(model, setting, calibration)
         assert any("torch.ao.nn.quantized" in name for name in quantized_module_types(quantized)), setting
         assert quantized(calibration[:2]).shape == (2, 10)
+
+
+# ---- Piece 6: trust ----
+
+def test_temperature_scaling_keeps_predictions_and_fits_a_known_temperature():
+    from src.trust import fit_temperature, probabilities
+    torch.manual_seed(0)
+    true_logits = torch.randn(4000, 10) * 2
+    labels = torch.distributions.Categorical(logits=true_logits).sample()
+    temperature = fit_temperature(true_logits * 3, labels)            # over-confident by a factor of 3
+    assert temperature == pytest.approx(3.0, rel=0.1)
+    assert (probabilities(true_logits * 3, temperature).argmax(1) == (true_logits * 3).argmax(1).numpy()).all()
+
+
+def test_corruptions_keep_shape_and_range_and_are_seeded():
+    from src.trust import corrupted_sets
+    images = torch.rand(5, 1, 28, 28)
+    sets, again = corrupted_sets(images, seed=0), corrupted_sets(images, seed=0)
+    assert len(sets) == 10
+    for key, corrupted in sets.items():
+        assert corrupted.shape == images.shape and corrupted.min() >= 0 and corrupted.max() <= 1
+        assert torch.equal(corrupted, again[key])
