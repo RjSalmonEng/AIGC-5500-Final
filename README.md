@@ -23,11 +23,50 @@ python -m pytest tests
 jupyter nbconvert --to notebook --execute notebooks/final_project.ipynb --output executed.ipynb
 ```
 
-<Add anything else needed to reproduce the results, and how long a full run takes on which hardware.>
+Every piece can also be run on its own, in this order, and writes its tables to `results/` and its figures to `figures/`:
+
+```
+python run.py data                     # download Fashion-MNIST, draw the four splits, compute the low-contrast threshold
+python run.py baseline; python run.py cnn; python run.py ablation
+python run.py adapt_head_only; python run.py adapt_lora; python run.py adapt_full_finetune; python run.py adapt_random_init
+python run.py generator; python run.py generator_memorization; python run.py generated_data
+python run.py decide; python run.py decide_gaming
+python run.py distill; python run.py quantization_accuracy
+python run.py cost_session_1           # then wait at least 10 minutes with nothing else running
+python run.py cost_session_2; python run.py cost_table
+python run.py calibration_robustness; python run.py explanation_slices; python run.py mitigation
+python run.py candidates_vs_budget
+python run.py test_once                # refuses to run if results/test_once.json exists: the test split is used once
+```
+
+Run one training piece at a time: training uses 8 threads, and two jobs at once would make the reported training times meaningless. A full run takes about 5 hours on the laptop below, most of it the ResNet-18 tuning grids (1.5 to 3 hours) and the generator (55 minutes). The notebook calls the same functions; its `RUN_TIMING` switch is off by default so that rerunning it does not overwrite the committed timing files, and the test cell reads `results/test_once.json` instead of opening the test split again.
 
 ## Hardware and versions
 
-<CPU, RAM, operating system, Python and torch versions, whether a GPU was used for training, and what else was running during timing.>
+- Intel Core i9-9980HK (8 cores, 2.4 GHz), 16 GB RAM, macOS 26.7.3, Python 3.12.13, torch 2.2.2 and torchvision 0.17.2 on the CPU. No GPU was used for anything. Versions of every package are pinned in `requirements.txt` (`pip freeze`).
+- Training: 8 threads (`config.TRAIN_THREADS`). Training times on this laptop are not stable: the same random-init ResNet-18 run took 257, 443 and 386 seconds on three occasions (up to 1.7 times), so training seconds are comparable only to within that factor.
+- Timing: one thread, batch 1 and batch 32, 30 warm-up calls then 300 timed calls, the ResNet resize and normalisation inside the timed call. Two sessions on December 13 (14:30 to 14:35 and 14:46 to 14:51), the second in reverse order on the same weights (SHA-256 checked), with nothing else running. The one-minute load average was 6.0 at the start of session 1 (just after other jobs had been stopped) and 2.2 at its end, and 3.1 and 3.0 for session 2. Session 2 was slower for most candidates, so the budget is checked against the slower session.
+- Peak memory: growth in resident memory of a fresh process that loads the model and runs it. Models quantized with FX graph mode cannot be unpickled in torch 2.2, so for those the fresh process loads a TorchScript trace of the same model.
+
+## What was tuned
+
+The same effort for every model family: 4 learning rates by 2 weight decays (0 and 5e-4) = 8 runs on seed 0, scored on validation macro-F1; the winner is then trained on seeds 0, 1 and 2. AdamW, batch 64, 5% linear warm-up then cosine decay to zero. 20 epochs for the 28 by 28 models, 8 for every ResNet-18 variant (64 by 64 input). Full tables: `results/foundations_tuning.csv`, `results/adaptation_tuning.csv`, `results/distillation_tuning.csv`.
+
+| Model | Learning-rate grid | Chosen learning rate, weight decay |
+|---|---|---|
+| Softmax regression | 3e-3, 1e-2, 3e-2, 1e-1 | 1e-1, 0 |
+| SmallCNN | 3e-4, 1e-3, 3e-3, 1e-2 | 1e-3, 5e-4 |
+| SmallCNN without BatchNorm | 3e-4, 1e-3, 3e-3, 1e-2 | 1e-2, 5e-4 |
+| ResNet-18 head only | 1e-3, 3e-3, 1e-2, 3e-2 | 3e-2, 5e-4 |
+| ResNet-18 LoRA (rank 8) | 3e-4, 1e-3, 3e-3, 1e-2 | 3e-3, 5e-4 |
+| ResNet-18 full fine-tuning (head rate; lower layers scaled down) | 1e-4, 3e-4, 1e-3, 3e-3 | 3e-3, 5e-4 |
+| ResNet-18 random init | 3e-4, 1e-3, 3e-3, 1e-2 | 1e-3, 0 |
+| Label-only student | 3e-4, 1e-3, 3e-3, 1e-2 | 3e-3, 0 |
+| Distilled student | 3e-4, 1e-3, 3e-3, 1e-2 | 1e-2, 0 |
+
+Three choices sit at the top of their grid (softmax regression, head only, distilled student), so a wider grid might have helped those three. Not tuned: the distillation temperature (4) and weight (0.7), the LoRA rank, the generator, and the decision-layer reward, all fixed before their runs.
+
+One known gap in piece 1: the initial weights of the softmax regression, SmallCNN and the no-BatchNorm ablation depended on what had run earlier in the same process (the model was built before its seed was set). The runs were not repeated; pieces 3 onward set the seed before building each model.
 
 ## Prediction (written before running piece 2)
 
@@ -45,6 +84,17 @@ What I knew when I wrote this: on validation the from-scratch SmallCNN scored 0.
 
 **Against piece 1:** the best ResNet-18 costs about 3.5 times SmallCNN's training time (250 s against 70 s) and has 24 times its parameters, for at most a few points. If full fine-tuning beats SmallCNN by less than the seed spread (about 1 point), I will say the pretrained network did not pay for itself here.
 
+### How it turned out
+
+| Variant | Predicted accuracy | Validation accuracy (3 seeds) | Shirt recall | Training seconds |
+|---|---|---|---|---|
+| Full fine-tuning | 0.88 to 0.91 | 0.8950 to 0.9025 | 0.57 to 0.605 | 263 to 294 |
+| LoRA | 0.86 to 0.89 | 0.8795 to 0.8825 | 0.435 to 0.505 | 103 to 104 |
+| Random init | 0.83 to 0.87 | 0.8560 to 0.8630 | 0.26 to 0.325 | 311 to 386 |
+| Head only | 0.78 to 0.84 | 0.8370 to 0.8405 | 0.34 to 0.365 | 71 to 80 |
+
+The ranking and every accuracy range were right, and pretraining beat random init by 4.0 points. Shirt recall was wrong: I expected 0.30 to 0.45 for full fine-tuning and no variant at 0.60, and full fine-tuning found 0.57 to 0.605, with one seed over the brief's line. Even head only (0.34 to 0.365) found more shirts than SmallCNN (0.215 to 0.31). Pretrained features help most on exactly the class with the least data. Full fine-tuning beat SmallCNN by 2.4 points, more than the seed spread, so by my own rule it paid for itself on accuracy, at about 3.8 times SmallCNN's training time (273 against 71 seconds) and, as piece 5 showed, about 7 times its inference time.
+
 ## Prediction (written before training the generator)
 
 What I knew when I wrote this: SmallCNN (the model the downstream comparison retrains) has validation shirt recall 0.215, 0.31 and 0.275 with nothing added, while every other class sits much higher. Full fine-tuning of ResNet-18 reaches shirt recall 0.57 to 0.605, so better features alone move it a lot. I had written the conditional WGAN-GP and its gradient-penalty checks but had not trained it or sampled from it.
@@ -59,6 +109,13 @@ What I knew when I wrote this: SmallCNN (the model the downstream comparison ret
 - `generated` (270 generated shirts added): 0.30 to 0.50, about the same as `repeat`. The gain comes mostly from the class balance, which both conditions fix, not from new information. If generated shirts look like pullovers, they could even teach the classifier the wrong boundary and do worse than `repeat`.
 
 So I expect generated shirts **not** to beat repeating the real ones by more than the seed spread (about 5 points of shirt recall at 200 validation shirts), and validation accuracy to move by less than 1 point in either condition.
+
+### How it turned out
+
+- **Recognisable:** the full-fine-tuned ResNet-18 labelled 179 of 270 generated shirts (66%) Shirt, inside my 40% to 70%, and 85 of them (31%) Coat. But the same judge labels 99% of an untrained generator's shapeless blobs Shirt, so this check says little: the judge calls anything vague and top-shaped a shirt.
+- **Memorization:** no generated shirt was closer to a training image than the 1st percentile of the validation-to-train distances (0 of 270), as predicted. Their nearest training image is a Shirt for only 24% of them, and a Pullover for 40%.
+- **Diversity:** wrong. Generated shirts are slightly more spread out than the real ones (mean pairwise distance 9.53 against 9.18), not 10% to 25% less.
+- **Downstream (SmallCNN):** shirt recall 0.25 to 0.315 with nothing added, 0.345 to 0.375 with generated shirts, and 0.545 to 0.595 with the real shirts repeated. I was right that generated shirts would not beat repeating the real ones, but the gap is far larger than I expected (about 21 points, against a seed spread of about 5): repeating gained 28 points, more than my 0.35 to 0.50, and raised accuracy by 1.7 points, against my "less than 1 point". The generator added variety but not the right information: its shirts teach the classifier something between a shirt and a coat.
 
 ## Decision-layer reward (written before training the policy)
 
@@ -100,6 +157,19 @@ What I knew when I wrote this: the teacher, full-fine-tuned ResNet-18 seed 0, ha
 - **Size:** 0.48 MB for both, a quarter of SmallCNN and a hundredth of ResNet-18 (45 MB), well inside the 4 MB budget.
 - **Time:** 0.4 to 0.7 ms per input on one thread, faster than SmallCNN's 1.07 ms but not four times faster, because at batch 1 the fixed cost of each layer call is a large part of the time.
 
+### How it turned out
+
+| | Predicted | Validation (3 seeds) |
+|---|---|---|
+| Label-only student accuracy | 0.83 to 0.86 | 0.8745, 0.8790, 0.8780 |
+| Distilled student accuracy | 1 to 2 points above label-only | 0.8835, 0.8810, 0.8780 |
+| Label-only shirt recall | 0.10 to 0.30 | 0.35, 0.385, 0.37 |
+| Distilled shirt recall | 0.25 to 0.45, the largest gain | 0.32, 0.325, 0.32 |
+| Size | 0.48 MB | 0.48 MB |
+| Time per input, batch 1 | 0.4 to 0.7 ms | 0.49 to 0.63 ms |
+
+I underestimated the small model: the label-only student is level with SmallCNN (0.8745) with a quarter of its parameters. Distillation gained 0 to 0.9 points of accuracy, within the seed spread, so by the rule I wrote it did not pay for itself on accuracy. On shirts it did the opposite of what I predicted: the distilled student finds fewer shirts (0.32 against 0.35 to 0.385). The teacher's soft targets spread a shirt's probability over T-shirt, Pullover and Coat, which teaches the student that shirts are ambiguous, not how to find them. After the holdout bias the two swap places: the distilled student reaches the shirt line on every seed (0.645 to 0.705) and is 0.5 points more accurate, while the label-only student's bias stops at 0.85 to 0.95 and its seed 2 misses the line (0.595), though it keeps higher shirt precision (0.65 to 0.71 against 0.62 to 0.65). That is why the distilled one is recommended.
+
 ## Recommendation (written on December 13 before the test split was used)
 
 Every candidate against the five budget lines on validation, times from the slower of the two timing sessions, with the settings it would ship with (the temperature and the Shirt bias, both fitted on holdout, for the twelve shortlisted candidates; the four ResNet-18 variants other than full fine-tuning were not shortlisted, because they fail time and size, so they appear as trained). A line passes only if all three seeds pass it. Full table: `results/candidates_vs_budget.csv`.
@@ -139,7 +209,7 @@ The recommended model passes every line on test as it did on validation, and for
 
 ## Video presentation
 
-<Link to the video on Humber OneDrive. Presenter: name. Length: mm:ss.>
+TBD(video link): Humber OneDrive. Presenter: Ranjay Salmon. Length: TBD(mm:ss). Slides: `slides/AIGC5500_Final_Project_Slides.pdf`.
 
 ## Contributions
 
@@ -149,13 +219,22 @@ The recommended model passes every line on test as it did on validation, and for
 | 2. Adaptation of a pretrained model | Ranjay Salmon | `SalmonRanjay` |
 | 3. Generated data | Ranjay Salmon | `SalmonRanjay` |
 | 4. Decision layer | Ranjay Salmon | `SalmonRanjay` |
-| 5. Compression and cost | Ankit Yadav | `Yadavank02` |
-| 6. Trust and the decision | Ankit Yadav | `Yadavank02` |
+| 5. Compression and cost | Ranjay Salmon (implementation and results); Ankit Yadav (first attempt, reviewed) | `SalmonRanjay`, `Yadavank02` |
+| 6. Trust and the decision | Ranjay Salmon (implementation and results); Ankit Yadav (first attempt, reviewed) | `SalmonRanjay`, `Yadavank02` |
+
+Ankit Yadav wrote a first implementation of pieces 5 and 6 (a smaller student, dynamic int8 quantization, temperature scaling, three corruptions, a Grad-CAM randomisation check and a Shirt bias) with unit tests, merged on December 13. On review it did not match the experiments already run: its student was a different network (24,170 parameters) from the one trained, its randomisation check counted empty maps as zero correlation, which pulls the mean toward a pass, and its Shirt bias ignored the temperature. The committed results come from the implementation in `src/compress.py` and `src/trust.py`; his tests were kept and rewritten against it (`tests/test_compress_and_trust.py`).
 
 ## References and things we did not write
 
-- **Fashion-MNIST dataset:** Xiao, H., Rasul, K., & Vollgraf, R. (2017). *Fashion-MNIST: a Novel Image Dataset for Benchmarking Machine Learning Algorithms*. arXiv:1708.07747 (MIT Licence).
-- **Pretrained checkpoint:** `torchvision.models.resnet18(weights=ResNet18_Weights.IMAGENET1K_V1)` (He et al., 2016, *Deep Residual Learning for Image Recognition*).
-- **Course starter plumbing:** `src/utils.py` and `tests/test_utils.py` from the AIGC 5500 Final Project starter repository.
-- **Knowledge Distillation:** Hinton, G., Vinyals, O., & Dean, J. (2015). *Distilling the Knowledge in a Neural Network*.
-- **Grad-CAM & Sanity Check:** Selvaraju et al. (2017), *Grad-CAM*; Adebayo et al. (2018), *Sanity Checks for Saliency Maps*.
+- Xiao, H., Rasul, K. and Vollgraf, R. (2017). Fashion-MNIST: a novel image dataset for benchmarking machine learning algorithms. arXiv:1708.07747. The dataset (MIT licence), downloaded with `torchvision.datasets.FashionMNIST`.
+- He, K., Zhang, X., Ren, S. and Sun, J. (2016). Deep residual learning for image recognition. CVPR. ResNet-18, used through `torchvision.models.resnet18` with the `ResNet18_Weights.IMAGENET1K_V1` checkpoint (torchvision, BSD licence).
+- Hu, E. J. et al. (2021). LoRA: low-rank adaptation of large language models. arXiv:2106.09685. The low-rank update in `src/models.py`, applied here to convolutions.
+- Gulrajani, I. et al. (2017). Improved training of Wasserstein GANs. NeurIPS. The gradient-penalty critic loss in `src/generate.py`.
+- Williams, R. J. (1992). Simple statistical gradient-following algorithms for connectionist reinforcement learning. Machine Learning 8. REINFORCE, for the decision layer in `src/policy.py`.
+- Hinton, G., Vinyals, O. and Dean, J. (2015). Distilling the knowledge in a neural network. arXiv:1503.02531. The distillation loss in `src/compress.py`.
+- Guo, C., Pleiss, G., Sun, Y. and Weinberger, K. Q. (2017). On calibration of modern neural networks. ICML. Temperature scaling in `src/trust.py`.
+- Selvaraju, R. R. et al. (2017). Grad-CAM: visual explanations from deep networks via gradient-based localization. ICCV. Grad-CAM in `src/trust.py`.
+- Adebayo, J. et al. (2018). Sanity checks for saliency maps. NeurIPS. The model-randomisation check.
+- PyTorch quantization (`torch.ao.quantization`, dynamic and FX graph mode static) from the PyTorch 2.2 documentation.
+- The AIGC 5500 final-project starter: `src/utils.py` (timing, peak memory, ECE, splits, `save_table`), `tests/test_utils.py`, and the templates of `BRIEF.md`, `MODEL_CARD.md` and the notebook. `src/utils.py` is unchanged; `src/compress.py` reuses its peak-memory script with `torch.jit.load` for FX-quantized models.
+- Ankit Yadav's first implementation of pieces 5 and 6 and its tests (see Contributions).
