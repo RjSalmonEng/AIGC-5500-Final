@@ -1074,9 +1074,52 @@ def run_explanation_slices():
     return explanation_rows, slice_rows
 
 
+def run_mitigation():
+    """A Shirt logit bias, the smallest that brings holdout shirt recall to 0.65, on top of the holdout temperature.
+    What it fixed and what it cost, on validation, for every shortlisted candidate and seed."""
+    from src import trust
+    from src.utils import ece
+    tensors, threshold = load_project_tensors()
+    holdout_images, holdout_labels = tensors["holdout"]
+    val_images, val_labels = tensors["val"]
+    from src.data import low_contrast_mask
+    low_contrast = low_contrast_mask(val_images, threshold)
+    labels = val_labels.numpy()
+    rows = []
+    for name in trust_shortlist():
+        for seed in config.SEEDS:
+            holdout_logits = candidate_logits(name, seed, holdout_images)
+            temperature = trust.fit_temperature(holdout_logits, holdout_labels)
+            bias = trust.choose_shirt_bias(holdout_logits, holdout_labels.numpy(), temperature)
+            val_logits = candidate_logits(name, seed, val_images)
+            row = {"candidate": name, "seed": seed, "temperature": round(temperature, 4), "shirt_bias": bias}
+            for label, applied_bias in [("before", 0.0), ("after", bias or 0.0)]:
+                probs = trust.probabilities(val_logits, temperature, applied_bias)
+                predictions = probs.argmax(1)
+                correct = predictions == labels
+                recall = [float(correct[labels == c].mean()) for c in range(config.NUM_CLASSES)]
+                predicted_shirt = predictions == config.RARE_CLASS
+                row.update({f"{label}_accuracy": round(float(correct.mean()), 4),
+                            f"{label}_shirt_recall": round(recall[config.RARE_CLASS], 4),
+                            f"{label}_shirt_precision": round(float((labels[predicted_shirt] == config.RARE_CLASS).mean()), 4),
+                            f"{label}_recall_tshirt": round(recall[0], 4), f"{label}_recall_pullover": round(recall[2], 4),
+                            f"{label}_recall_coat": round(recall[4], 4),
+                            f"{label}_ece": round(ece(probs, labels), 4),
+                            f"{label}_low_contrast_gap_points": round(
+                                100 * float(correct[~low_contrast].mean() - correct[low_contrast].mean()), 2)})
+            rows.append(row)
+            print(f"{name} seed {seed}: T {temperature:.3f} bias {bias}: shirt recall {row['before_shirt_recall']} -> "
+                  f"{row['after_shirt_recall']}, precision {row['before_shirt_precision']} -> {row['after_shirt_precision']}, "
+                  f"acc {row['before_accuracy']} -> {row['after_accuracy']}, ECE {row['before_ece']} -> {row['after_ece']}",
+                  flush=True)
+    save_table(rows, "mitigation", folder=config.RESULTS_DIR)
+    return rows
+
+
 PIECES = {"data": run_data,
           "calibration_robustness": run_calibration_robustness,
           "explanation_slices": run_explanation_slices,
+          "mitigation": run_mitigation,
           "quantization_accuracy": run_quantization_accuracy,
           "cost_session_1": lambda: run_cost_session(1),
           "cost_session_2": lambda: run_cost_session(2),

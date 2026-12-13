@@ -266,3 +266,11 @@ def test_corruptions_keep_shape_and_range_and_are_seeded():
     for key, corrupted in sets.items():
         assert corrupted.shape == images.shape and corrupted.min() >= 0 and corrupted.max() <= 1
         assert torch.equal(corrupted, again[key])
+
+
+def test_shirt_bias_is_the_smallest_reaching_the_target():
+    from src.trust import choose_shirt_bias
+    logits = torch.zeros(4, 10)
+    logits[:, 0] = torch.tensor([1.0, 1.0, 1.0, 3.0])                  # three shirts and one T-shirt, all called T-shirt
+    labels = np.array([6, 6, 6, 0])
+    assert choose_shirt_bias(logits, labels, temperature=1.0) == pytest.approx(1.05)
