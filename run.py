@@ -987,8 +987,96 @@ def run_calibration_robustness():
     return calibration_rows, robustness_rows
 
 
+GRADCAM_IMAGES = 100
+
+
+def run_explanation_slices():
+    """Grad-CAM with the model-randomisation check for every float shortlisted candidate (seed 0), and the slice audit."""
+    import os
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from src import trust
+    from src.data import low_contrast_mask
+    from src.train import predict_logits
+    tensors, threshold = load_project_tensors()
+    val_images, val_labels = tensors["val"]
+    chosen = torch.randperm(len(val_labels), generator=torch.Generator().manual_seed(0))[:GRADCAM_IMAGES]
+    images = val_images[chosen]
+    shortlist = trust_shortlist()
+    explanation_rows, examples = [], {}
+    for name in [n for n in shortlist if "int8" not in n and n != "softmax_regression"]:
+        model, transform = load_candidate(name, 0)
+        targets = predict_logits(model, images, transform).argmax(1)
+        trained_maps = trust.gradcam(model, images, targets, transform)
+        randomised_maps = trust.gradcam(trust.randomised_copy(model), images, targets, transform)
+        rho = trust.spearman_per_image(trained_maps, randomised_maps)
+        defined = ~np.isnan(rho)
+        explanation_rows.append({"candidate": name, "seed": 0, "images": GRADCAM_IMAGES,
+                                 "images_with_a_constant_map": int((~defined).sum()),
+                                 "mean_spearman_trained_vs_randomised": round(float(rho[defined].mean()), 4),
+                                 "median_spearman": round(float(np.median(rho[defined])), 4),
+                                 "pass_below": trust.RANDOMISATION_PASS_BELOW,
+                                 "passes": bool(rho[defined].mean() < trust.RANDOMISATION_PASS_BELOW)})
+        rho = rho[defined]
+        examples[name] = (trained_maps, randomised_maps)
+        print(f"{name}: {int((~defined).sum())} constant maps; mean Spearman trained vs randomised {rho.mean():.4f} -> "
+              f"{'pass' if rho.mean() < 0.5 else 'FAIL'}", flush=True)
+    save_table(explanation_rows, "explanation_check", folder=config.RESULTS_DIR)
+
+    rows_shown = list(examples)
+    figure, axes = plt.subplots(len(rows_shown), 9, figsize=(13, 1.6 * len(rows_shown) + 0.6))
+    for row_index, name in enumerate(rows_shown):
+        trained_maps, randomised_maps = examples[name]
+        for column, image_index in enumerate(range(3)):
+            base = axes[row_index, column * 3]
+            base.imshow(images[image_index, 0], cmap="gray")
+            axes[row_index, column * 3 + 1].imshow(trained_maps[image_index], cmap="inferno", vmin=0, vmax=1)
+            axes[row_index, column * 3 + 2].imshow(randomised_maps[image_index], cmap="inferno", vmin=0, vmax=1)
+            if row_index == 0:
+                base.set_title("input", fontsize=8)
+                axes[0, column * 3 + 1].set_title("trained", fontsize=8)
+                axes[0, column * 3 + 2].set_title("randomised", fontsize=8)
+        axes[row_index, 0].set_ylabel(name.replace("resnet18_", "r18 ").replace("student_", "st "), fontsize=7)
+    for axis in axes.flat:
+        axis.set_xticks([])
+        axis.set_yticks([])
+    figure.tight_layout()
+    figure.savefig(os.path.join(config.FIGURES_DIR, "gradcam_sanity.png"), dpi=150)
+
+    low_contrast = low_contrast_mask(val_images, threshold)
+    labels = val_labels.numpy()
+    shirts = labels == config.RARE_CLASS
+    slice_rows = []
+    for name in shortlist:
+        for seed in config.SEEDS:
+            predictions = candidate_logits(name, seed, val_images).argmax(1).numpy()
+            correct = predictions == labels
+            row = {"candidate": name, "seed": seed,
+                   "shirt_recall": round(float(correct[shirts].mean()), 4),
+                   "shirt_precision": round(float((labels[predictions == config.RARE_CLASS] == config.RARE_CLASS).mean()), 4),
+                   "shirts": int(shirts.sum()), "predicted_shirt": int((predictions == config.RARE_CLASS).sum()),
+                   "low_contrast_accuracy": round(float(correct[low_contrast].mean()), 4),
+                   "low_contrast_count": int(low_contrast.sum()),
+                   "other_accuracy": round(float(correct[~low_contrast].mean()), 4),
+                   "other_count": int((~low_contrast).sum()),
+                   "low_contrast_gap_points": round(100 * float(correct[~low_contrast].mean() - correct[low_contrast].mean()), 2),
+                   "low_contrast_shirt_recall": round(float(correct[shirts & low_contrast].mean()), 4),
+                   "low_contrast_shirts": int((shirts & low_contrast).sum())}
+            for class_index, class_name in enumerate(config.CLASS_NAMES):
+                row[f"shirts_predicted_{class_name}"] = int((predictions[shirts] == class_index).sum())
+            slice_rows.append(row)
+    save_table(slice_rows, "slice_audit", folder=config.RESULTS_DIR)
+    for row in slice_rows:
+        print(f"{row['candidate']} seed {row['seed']}: shirt recall {row['shirt_recall']} precision {row['shirt_precision']}"
+              f" gap {row['low_contrast_gap_points']} pts; shirts to T-shirt {row['shirts_predicted_T-shirt/top']}, "
+              f"Pullover {row['shirts_predicted_Pullover']}, Coat {row['shirts_predicted_Coat']}", flush=True)
+    return explanation_rows, slice_rows
+
+
 PIECES = {"data": run_data,
           "calibration_robustness": run_calibration_robustness,
+          "explanation_slices": run_explanation_slices,
           "quantization_accuracy": run_quantization_accuracy,
           "cost_session_1": lambda: run_cost_session(1),
           "cost_session_2": lambda: run_cost_session(2),

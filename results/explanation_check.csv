@@ -1,0 +1,6 @@
+candidate,images,images_with_a_constant_map,mean_spearman_trained_vs_randomised,median_spearman,pass_below,passes,seed
+small_cnn,100,13,-0.0669,-0.0598,0.5,True,0
+small_cnn_no_bn,100,13,-0.0694,-0.0738,0.5,True,0
+student_distilled,100,37,-0.1271,-0.1193,0.5,True,0
+student_label_only,100,38,0.0059,0.0168,0.5,True,0
+resnet18_full_finetune,100,18,0.0131,-0.058,0.5,True,0

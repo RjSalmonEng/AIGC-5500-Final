@@ -1,0 +1,52 @@
+[
+  {
+    "candidate": "small_cnn",
+    "seed": 0,
+    "images": 100,
+    "images_with_a_constant_map": 13,
+    "mean_spearman_trained_vs_randomised": -0.0669,
+    "median_spearman": -0.0598,
+    "pass_below": 0.5,
+    "passes": true
+  },
+  {
+    "candidate": "small_cnn_no_bn",
+    "seed": 0,
+    "images": 100,
+    "images_with_a_constant_map": 13,
+    "mean_spearman_trained_vs_randomised": -0.0694,
+    "median_spearman": -0.0738,
+    "pass_below": 0.5,
+    "passes": true
+  },
+  {
+    "candidate": "student_distilled",
+    "seed": 0,
+    "images": 100,
+    "images_with_a_constant_map": 37,
+    "mean_spearman_trained_vs_randomised": -0.1271,
+    "median_spearman": -0.1193,
+    "pass_below": 0.5,
+    "passes": true
+  },
+  {
+    "candidate": "student_label_only",
+    "seed": 0,
+    "images": 100,
+    "images_with_a_constant_map": 38,
+    "mean_spearman_trained_vs_randomised": 0.0059,
+    "median_spearman": 0.0168,
+    "pass_below": 0.5,
+    "passes": true
+  },
+  {
+    "candidate": "resnet18_full_finetune",
+    "seed": 0,
+    "images": 100,
+    "images_with_a_constant_map": 18,
+    "mean_spearman_trained_vs_randomised": 0.0131,
+    "median_spearman": -0.058,
+    "pass_below": 0.5,
+    "passes": true
+  }
+]
