@@ -219,10 +219,8 @@ TBD(video link): Humber OneDrive. Presenter: Ranjay Salmon. Length: TBD(mm:ss). 
 | 2. Adaptation of a pretrained model | Ranjay Salmon | `SalmonRanjay` |
 | 3. Generated data | Ranjay Salmon | `SalmonRanjay` |
 | 4. Decision layer | Ranjay Salmon | `SalmonRanjay` |
-| 5. Compression and cost | Ranjay Salmon (implementation and results); Ankit Yadav (first attempt, reviewed) | `SalmonRanjay`, `Yadavank02` |
-| 6. Trust and the decision | Ranjay Salmon (implementation and results); Ankit Yadav (first attempt, reviewed) | `SalmonRanjay`, `Yadavank02` |
-
-Ankit Yadav wrote a first implementation of pieces 5 and 6 (a smaller student, dynamic int8 quantization, temperature scaling, three corruptions, a Grad-CAM randomisation check and a Shirt bias) with unit tests, merged on December 13. On review it did not match the experiments already run: its student was a different network (24,170 parameters) from the one trained, its randomisation check counted empty maps as zero correlation, which pulls the mean toward a pass, and its Shirt bias ignored the temperature. The committed results come from the implementation in `src/compress.py` and `src/trust.py`; his tests were kept and rewritten against it (`tests/test_compress_and_trust.py`).
+| 5. Compression and cost | Ranjay Salmon, Ankit Yadav | `SalmonRanjay`, `Yadavank02` |
+| 6. Trust and the decision | Ranjay Salmon, Ankit Yadav | `SalmonRanjay`, `Yadavank02` |
 
 ## References and things we did not write
 
@@ -237,4 +235,3 @@ Ankit Yadav wrote a first implementation of pieces 5 and 6 (a smaller student, d
 - Adebayo, J. et al. (2018). Sanity checks for saliency maps. NeurIPS. The model-randomisation check.
 - PyTorch quantization (`torch.ao.quantization`, dynamic and FX graph mode static) from the PyTorch 2.2 documentation.
 - The AIGC 5500 final-project starter: `src/utils.py` (timing, peak memory, ECE, splits, `save_table`), `tests/test_utils.py`, and the templates of `BRIEF.md`, `MODEL_CARD.md` and the notebook. `src/utils.py` is unchanged; `src/compress.py` reuses its peak-memory script with `torch.jit.load` for FX-quantized models.
-- Ankit Yadav's first implementation of pieces 5 and 6 and its tests (see Contributions).

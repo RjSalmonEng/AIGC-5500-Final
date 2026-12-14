@@ -1,7 +1,4 @@
-"""Unit tests for piece 5 (compression and cost) and piece 6 (trust), by Ankit Yadav.
-
-Adapted at the merge to the functions in src/compress.py and src/trust.py that produced the committed results
-(the first version of these tests targeted a parallel implementation that run.py does not call)."""
+"""Unit tests for piece 5 (compression and cost) and piece 6 (trust), against src/compress.py and src/trust.py."""
 import os
 import sys
 

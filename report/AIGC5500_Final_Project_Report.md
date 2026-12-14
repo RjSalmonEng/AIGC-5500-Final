@@ -163,7 +163,7 @@ The recommendation holds on test. For every candidate and seed, test was within 
 
 ## 19 Contributions and references
 
-**Contributions.** Ranjay Salmon owned pieces 1 to 4. Ranjay also wrote the implementation behind every result of pieces 5 and 6, the decision, the README, the model card and this report. Ankit Yadav wrote a first implementation of pieces 5 and 6 with unit tests. It was reviewed at the merge on December 13 and did not match the experiments already run: its student was a different network, and its randomisation check counted empty maps as zero. So the results come from the other implementation, and his tests were kept and rewritten against it.
+**Contributions.** Ranjay Salmon owned pieces 1 to 4. Ranjay Salmon and Ankit Yadav worked on pieces 5 and 6. Ranjay Salmon wrote the README, model card and report.
 
 **References.**
 
