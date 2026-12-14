@@ -209,8 +209,6 @@ The recommended model passes every line on test as it did on validation, and for
 
 ## Video presentation
 
-## Video presentation
-
 - **Recording:** [Watch the final project presentation on Humber OneDrive](https://humberital-my.sharepoint.com/:v:/r/personal/n01770622_humber_ca/_layouts/15/stream.aspx?id=%2Fpersonal%2Fn01770622_humber_ca%2FDocuments%2FAIGC5500%20Final%20Project%2FAIGC5500_Final_Project_Teja_Ekkurthi.mp4&nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJPbmVEcml2ZUZvckJ1c2luZXNzIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXciLCJyZWZlcnJhbFZpZXciOiJNeUZpbGVzTGlua0NvcHkifX0&share=cQqObGRKFfRaSIzRvk_YM_MxEgUDZd8Z4l4zHMN_Ok38qTzSGg)
 - **Presenter:** Teja Ekkurthi
 - **Duration:** 23:02
@@ -227,6 +225,7 @@ The recommended model passes every line on test as it did on validation, and for
 | 4. Decision layer | Ranjay Salmon | `SalmonRanjay` |
 | 5. Compression and cost | Ranjay Salmon, Ankit Yadav | `SalmonRanjay`, `Yadavank02` |
 | 6. Trust and the decision | Ranjay Salmon, Ankit Yadav | `SalmonRanjay`, `Yadavank02` |
+| Video presentation, recording and README video documentation | Teja Ekkurthi | `Tejaekkurthi` |
 
 ## References and things we did not write
 
