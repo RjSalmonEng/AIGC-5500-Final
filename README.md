@@ -209,7 +209,13 @@ The recommended model passes every line on test as it did on validation, and for
 
 ## Video presentation
 
-TBD(video link): Humber OneDrive. Presenter: Ranjay Salmon. Length: TBD(mm:ss). Slides: `slides/AIGC5500_Final_Project_Slides.pdf`.
+## Video presentation
+
+- **Recording:** [Watch the final project presentation on Humber OneDrive](https://humberital-my.sharepoint.com/:v:/r/personal/n01770622_humber_ca/_layouts/15/stream.aspx?id=%2Fpersonal%2Fn01770622_humber_ca%2FDocuments%2FAIGC5500%20Final%20Project%2FAIGC5500_Final_Project_Teja_Ekkurthi.mp4&nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJPbmVEcml2ZUZvckJ1c2luZXNzIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXciLCJyZWZlcnJhbFZpZXciOiJNeUZpbGVzTGlua0NvcHkifX0&share=cQqObGRKFfRaSIzRvk_YM_MxEgUDZd8Z4l4zHMN_Ok38qTzSGg)
+- **Presenter:** Teja Ekkurthi
+- **Duration:** 23:02
+- **Slides:** [Final Project Slides](slides/AIGC5500_Final_Project_Slides.pdf)
+
 
 ## Contributions
 
