@@ -29,3 +29,7 @@ logs/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local build scripts for the report and slides PDFs (kept out of the submission)
+report/build_pdf.py
+slides/build_slides.py
